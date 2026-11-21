@@ -4,8 +4,7 @@ export const TIPO_DOCUMENTO_ENUM = [
   "CE",
   "PASAPORTE",
   "PEP",
-  "NIT",
-  "RUT",
+  "PPT",
 ];
 
 export const TIPO_DOCUMENTO_OPTIONS = [
@@ -14,8 +13,7 @@ export const TIPO_DOCUMENTO_OPTIONS = [
   { value: "CE", label: "Cédula de Extranjería" },
   { value: "PASAPORTE", label: "Pasaporte" },
   { value: "PEP", label: "Permiso Especial de Permanencia" },
-  { value: "NIT", label: "NIT" },
-  { value: "RUT", label: "RUT" },
+  { value: "PPT", label: "Permiso por Protección Temporal" },
 ];
 
 export const GENERO_ENUM = ["MASCULINO", "FEMENINO", "OTRO", "PREFIERE_NO_DECIR"];
@@ -126,3 +124,11 @@ export const METODO_PAGO_OPTIONS = [
   { value: 4, label: "Transferencia Bancaria", code: "TRANSFERENCIA" },
   { value: 5, label: "PSE", code: "PSE" },
 ];
+
+export {
+  COUNTRY_OPTIONS,
+  CITIES_BY_COUNTRY,
+  getCitiesForCountry,
+  POPULAR_TOUR_LOCATIONS,
+} from "./locationOptions";
+

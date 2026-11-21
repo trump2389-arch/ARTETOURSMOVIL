@@ -30,8 +30,8 @@ export function ClientsPage() {
 
                 <ClientsStats
                     total={state.stats.total}
-                    vip={state.stats.vip}
                     activos={state.stats.activos}
+                    inactivos={state.stats.inactivos}
                     totalRevenue={state.stats.totalRevenue}
                 />
 

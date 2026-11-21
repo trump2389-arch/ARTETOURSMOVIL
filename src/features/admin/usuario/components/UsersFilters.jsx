@@ -3,19 +3,13 @@ import { Label } from "@/shared/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
 import { Button } from "@/shared/components/ui/button";
 import { X } from "lucide-react";
-import { USER_ROLE_OPTIONS } from "../userServices";
+import { USER_DEPARTMENT_OPTIONS, USER_ROLE_OPTIONS } from "../userServices";
 import { ESTADO_USUARIO_OPTIONS } from "@/shared/constants/dbEnums";
-
-const DEPARTMENT_OPTIONS = [
-    { value: "Administración", label: "Administración" },
-    { value: "Operaciones", label: "Operaciones" },
-    { value: "Ventas", label: "Ventas" },
-];
 
 export function UsersFilters({ filters, setFilters, onClear }) {
     const allRoles = [{ value: "all", label: "Todos los roles" }, ...USER_ROLE_OPTIONS];
     const allEstados = [{ value: "all", label: "Todos los estados" }, ...ESTADO_USUARIO_OPTIONS];
-    const allDepts = [{ value: "all", label: "Todos los departamentos" }, ...DEPARTMENT_OPTIONS];
+    const allDepts = [{ value: "all", label: "Todas las áreas de trabajo" }, ...USER_DEPARTMENT_OPTIONS];
     return (<Card>
       <CardContent className="pt-6">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -48,10 +42,10 @@ export function UsersFilters({ filters, setFilters, onClear }) {
           </div>
 
           <div className="space-y-2">
-            <Label>Departamento</Label>
+            <Label>Área de trabajo</Label>
             <Select value={filters.departamento ?? filters.department ?? "all"} onValueChange={(value) => setFilters({ ...filters, departamento: value })}>
               <SelectTrigger>
-                <SelectValue placeholder="Seleccionar departamento"/>
+                <SelectValue placeholder="Seleccionar área"/>
               </SelectTrigger>
               <SelectContent>
                 {allDepts.map((opt) => (<SelectItem key={opt.value} value={opt.value}>

@@ -1,4 +1,4 @@
-import { Eye, Pencil, Power, Trash2 } from "lucide-react";
+import { Eye, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
     Table,
@@ -17,7 +17,6 @@ export function PaymentsTableFull({
     onDetail,
     onEdit,
     onDelete,
-    onToggleStatus,
     sortField,
     onSort,
     getSortIcon,
@@ -70,6 +69,7 @@ export function PaymentsTableFull({
                                         size="sm"
                                         onClick={() => onDetail(p)}
                                         style={{ color: "#ff9500" }}
+                                        title="Ver detalle"
                                     >
                                         <Eye className="h-4 w-4" />
                                     </Button>
@@ -78,21 +78,9 @@ export function PaymentsTableFull({
                                         size="sm"
                                         onClick={() => onEdit(p)}
                                         style={{ color: "#0d47a1" }}
+                                        title="Editar"
                                     >
                                         <Pencil className="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => onToggleStatus(p)}
-                                        style={{ color: "#1b5e20" }}
-                                        title={
-                                            p.status === "completed"
-                                                ? "Marcar como pendiente"
-                                                : "Marcar como completado"
-                                        }
-                                    >
-                                        <Power className="h-4 w-4" />
                                     </Button>
                                     <Button variant="ghost" size="sm" onClick={() => onDelete(p)} style={{ color: "#c62828" }} title="Eliminar">
                                         <Trash2 className="h-4 w-4"/>

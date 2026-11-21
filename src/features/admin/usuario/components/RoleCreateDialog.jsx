@@ -9,7 +9,7 @@ import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage, } from 
 import { PermissionsTable } from "./RolesList";
 import { roleSchema } from "../validations/userValidation";
 
-export function RoleCreateDialog({ open, onOpenChange, formData, setFormData, onTogglePermission, onSubmit, isEdit = false, }) {
+export function RoleCreateDialog({ open, onOpenChange, formData, onSubmit, isEdit = false, }) {
     const form = useForm({
         resolver: zodResolver(roleSchema),
         defaultValues: formData,
@@ -20,7 +20,7 @@ export function RoleCreateDialog({ open, onOpenChange, formData, setFormData, on
         if (open) {
             form.reset(formData);
         }
-    }, [open, formData, form]);
+    }, [open]);
 
     const handleSubmit = form.handleSubmit((data) => {
         const payload = {
@@ -46,7 +46,7 @@ export function RoleCreateDialog({ open, onOpenChange, formData, setFormData, on
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
             <div className="flex-1 overflow-y-auto px-6 py-5">
               <div className="grid grid-cols-1 gap-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4">
                   <FormField
                     control={form.control}
                     name="nombre"
@@ -54,34 +54,7 @@ export function RoleCreateDialog({ open, onOpenChange, formData, setFormData, on
                       <FormItem>
                         <FormLabel>Nombre del Rol</FormLabel>
                         <FormControl>
-                          <Input {...field} placeholder="Ej: Supervisor" onChange={(e) => {
-                            field.onChange(e);
-                            setFormData({ ...formData, nombre: e.target.value });
-                          }}/>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="activo"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Estado</FormLabel>
-                        <FormControl>
-                          <div className="flex items-center gap-3 h-10 px-3 border rounded-md bg-muted/20">
-                            <Switch
-                              checked={field.value ?? true}
-                              onCheckedChange={(checked) => {
-                                field.onChange(checked);
-                                setFormData({ ...formData, activo: checked });
-                              }}
-                            />
-                            <span className="text-sm">
-                              {(field.value ?? true) ? "Rol Activo" : "Rol Inactivo"}
-                            </span>
-                          </div>
+                          <Input {...field} placeholder="Ej: Supervisor" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -95,10 +68,7 @@ export function RoleCreateDialog({ open, onOpenChange, formData, setFormData, on
                     <FormItem>
                       <FormLabel>Descripción (opcional)</FormLabel>
                       <FormControl>
-                        <Input {...field} value={field.value ?? ""} placeholder="Descripción del rol" onChange={(e) => {
-                          field.onChange(e);
-                          setFormData({ ...formData, descripcion: e.target.value });
-                        }}/>
+                        <Input {...field} value={field.value ?? ""} placeholder="Descripción del rol" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -110,20 +80,48 @@ export function RoleCreateDialog({ open, onOpenChange, formData, setFormData, on
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Permisos ({(field.value || []).length} seleccionados)</FormLabel>
+                      <p className="text-sm text-muted-foreground">
+                        Selecciona individualmente los permisos que tendrá este rol. Al editar, verás marcados los que ya tiene asignados.
+                      </p>
                       <FormControl>
                         <div className="border rounded-lg bg-muted/10 overflow-hidden">
                           <PermissionsTable
                             selected={field.value || []}
                             onToggle={(permId) => {
-                              onTogglePermission(permId);
-                              const currentIds = field.value || [];
-                              const newIds = currentIds.includes(permId)
-                                ? currentIds.filter((id) => id !== permId)
-                                : [...currentIds, permId];
+                              const currentIds = (field.value || []).map(Number);
+                              const newIds = currentIds.includes(Number(permId))
+                                ? currentIds.filter((id) => id !== Number(permId))
+                                : [...currentIds, Number(permId)];
                               field.onChange(newIds);
+                            }}
+                            onToggleGroup={(nextIds) => {
+                              field.onChange(nextIds);
                             }}
                           />
                         </div>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="activo"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center justify-between rounded-md border p-3">
+                      <div className="space-y-0.5">
+                        <FormLabel>Estado</FormLabel>
+                        <p className="text-sm text-muted-foreground">
+                          {(field.value ?? true) ? "Rol Activo" : "Rol Inactivo"}
+                        </p>
+                      </div>
+                      <FormControl>
+                        <Switch
+                          checked={field.value ?? true}
+                          onCheckedChange={(checked) => {
+                            field.onChange(checked);
+                          }}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

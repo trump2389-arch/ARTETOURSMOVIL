@@ -40,9 +40,9 @@ export function SalesTableFull({
                     <TableHead>Cliente</TableHead>
                     <TableHead>Tour</TableHead>
                     <SortableHeader field="date">Fecha</SortableHeader>
-                    <TableHead>Subtotal</TableHead>
-                    <TableHead>Descuento</TableHead>
-                    <TableHead>Total</TableHead>
+                    <TableHead>Total Venta</TableHead>
+                    <TableHead>Abonado</TableHead>
+                    <TableHead>Saldo Pendiente</TableHead>
                     <SortableHeader field="status">Estado</SortableHeader>
                     <TableHead>Acciones</TableHead>
                 </TableRow>
@@ -57,9 +57,11 @@ export function SalesTableFull({
                             <TableCell>{s.client}</TableCell>
                             <TableCell>{s.tour}</TableCell>
                             <TableCell>{s.date}</TableCell>
-                            <TableCell>${s.subtotal.toLocaleString()}</TableCell>
-                            <TableCell>${s.discount.toLocaleString()}</TableCell>
-                            <TableCell className="font-semibold">${s.total.toLocaleString()}</TableCell>
+                            <TableCell className="font-semibold">${Number(s.total ?? 0).toLocaleString("es-CO")}</TableCell>
+                            <TableCell className="text-emerald-700 font-medium">${Number(s.paidAmount ?? 0).toLocaleString("es-CO")}</TableCell>
+                            <TableCell className={Number(s.pendingAmount ?? 0) > 0 ? "text-amber-700 font-semibold" : "text-muted-foreground"}>
+                                ${Number(s.pendingAmount ?? 0).toLocaleString("es-CO")}
+                            </TableCell>
                             <TableCell>
                                 <StatusBadge status={s.status} map={paymentStatusMap} />
                             </TableCell>

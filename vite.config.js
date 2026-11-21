@@ -27,6 +27,29 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
-
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-router',
+      'lucide-react',
+      'date-fns',
+      'clsx',
+      'tailwind-merge',
+      'sonner',
+    ],
+  },
+  build: {
+    chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'react-router'],
+          charts: ['recharts'],
+          maps: ['leaflet', 'react-leaflet'],
+        },
+      },
+    },
+  },
   assetsInclude: ['**/*.svg', '**/*.csv'],
 })

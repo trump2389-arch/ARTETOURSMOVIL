@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -18,6 +18,7 @@ import {
     FormMessage,
 } from "@/shared/components/ui/form";
 import { Input } from "@/shared/components/ui/input";
+import { CurrencyInput } from "@/shared/components/PhoneInput";
 import { Textarea } from "@/shared/components/ui/textarea";
 import {
     Select,
@@ -35,17 +36,17 @@ import {
     mockVentas,
     mockAbonos,
     metodosPagoCatalogo,
+    reservaVentaOptions,
     ventaServices,
-    abonoServices,
 } from "../paymentServices";
 import { ventaSchema } from "../validations/salesValidation";
 
-const RESERVA_OPTIONS = mockReservasParaVentas.map((r) => ({
-    value: String(r.id_reserva),
-    label: `#${r.codigo_reserva} · ${r.cliente_nombre} · ${r.tour_nombre} · ${r.fecha_salida ?? "Sin fecha"}`,
-}));
-
 const ESTADO_VENTA_SIN_TODOS = ESTADO_VENTA_OPTIONS;
+const getDiscountPercent = (subtotal, discountAmount) => {
+    const base = Number(subtotal ?? 0);
+    if (base <= 0) return 0;
+    return Math.min(100, Math.max(0, Number(((Number(discountAmount ?? 0) / base) * 100).toFixed(2))));
+};
 
 export function SaleCreateEditDialog({
     open,
@@ -55,6 +56,12 @@ export function SaleCreateEditDialog({
     onSubmit,
     isEdit = false,
 }) {
+    const [abonoPagoAhora, setAbonoPagoAhora] = useState(0);
+    const [metodoPagoAbono, setMetodoPagoAbono] = useState("1");
+    const [referenciaAbono, setReferenciaAbono] = useState("");
+    const [isSaving, setIsSaving] = useState(false);
+    const submittingRef = useRef(false);
+
     const form = useForm({
         resolver: zodResolver(ventaSchema),
         defaultValues: {
@@ -62,7 +69,7 @@ export function SaleCreateEditDialog({
             fecha_venta: formData.fecha_venta,
             subtotal: formData.subtotal,
             impuestos: formData.impuestos,
-            descuento: formData.descuento,
+            descuento: getDiscountPercent(formData.subtotal, formData.descuento),
             total: formData.total,
             estado: formData.estado,
             observaciones: formData.observaciones,
@@ -72,18 +79,32 @@ export function SaleCreateEditDialog({
 
     useEffect(() => {
         if (open) {
+            submittingRef.current = false;
+            setIsSaving(false);
+            setAbonoPagoAhora(0);
+            setMetodoPagoAbono(String(metodosPagoCatalogo[0]?.id_metodo_pago ?? 1));
+            setReferenciaAbono("");
+            const matchingReserva = mockReservasParaVentas.find((r) => Number(r.id_reserva) === Number(formData.id_reserva));
+            const baseTourPrice = Number(
+                matchingReserva?.subtotal ??
+                matchingReserva?.total ??
+                formData.reserva_subtotal ??
+                formData.subtotal ??
+                0
+            );
             form.reset({
                 id_reserva: formData.id_reserva ?? null,
                 fecha_venta: formData.fecha_venta ?? new Date().toISOString().split("T")[0],
-                subtotal: formData.subtotal ?? 0,
+                subtotal: baseTourPrice,
                 impuestos: formData.impuestos ?? 0,
-                descuento: formData.descuento ?? 0,
-                total: formData.total ?? 0,
+                descuento: getDiscountPercent(baseTourPrice, formData.descuento),
+                total: formData.total || baseTourPrice,
                 estado: formData.estado ?? "PENDIENTE",
                 observaciones: formData.observaciones ?? "",
             });
         }
-    }, [open, formData, form]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
 
     const idReservaSeleccionada = form.watch("id_reserva");
     const subtotalValor = form.watch("subtotal");
@@ -93,23 +114,24 @@ export function SaleCreateEditDialog({
     const reservaSeleccionada = useMemo(() => {
         if (!idReservaSeleccionada) return null;
         const idNum = Number(idReservaSeleccionada);
-        return mockReservasParaVentas.find((r) => r.id_reserva === idNum) ?? null;
+        return mockReservasParaVentas.find((r) => Number(r.id_reserva) === idNum) ?? null;
     }, [idReservaSeleccionada]);
 
     useEffect(() => {
-        if (!isEdit && reservaSeleccionada) {
-            const subtotalR = Number(reservaSeleccionada.subtotal ?? 0);
-            const descuentoR = Number(reservaSeleccionada.descuento ?? 0);
-            const impuestosR = ventaServices.computeImpuestos(subtotalR);
-            const totalR = ventaServices.computeTotal({
-                subtotal: subtotalR,
-                impuestos: impuestosR,
-                descuento: descuentoR,
-            });
-            form.setValue("subtotal", subtotalR, { shouldDirty: true });
-            form.setValue("impuestos", impuestosR, { shouldDirty: true });
-            form.setValue("descuento", descuentoR, { shouldDirty: true });
-            form.setValue("total", totalR, { shouldDirty: true });
+        if (reservaSeleccionada) {
+            const subtotalR = Number(reservaSeleccionada.subtotal ?? reservaSeleccionada.total ?? 0);
+            if (!isEdit || Number(form.getValues("subtotal") ?? 0) === 0) {
+                const descuentoR = getDiscountPercent(subtotalR, reservaSeleccionada.descuento);
+                const impuestosR = Number(form.getValues("impuestos") ?? 0);
+                const totalR = ventaServices.computeTotalFromDiscountPercent({
+                    subtotal: subtotalR,
+                    impuestos: impuestosR,
+                    descuentoPorcentaje: descuentoR,
+                });
+                form.setValue("subtotal", subtotalR, { shouldDirty: true });
+                form.setValue("descuento", descuentoR, { shouldDirty: true });
+                form.setValue("total", totalR, { shouldDirty: true });
+            }
             if (!form.getValues("fecha_venta")) {
                 form.setValue("fecha_venta", new Date().toISOString().split("T")[0], { shouldDirty: true });
             }
@@ -117,12 +139,16 @@ export function SaleCreateEditDialog({
     }, [reservaSeleccionada, isEdit, form]);
 
     const computedTotal = useMemo(() => {
-        return ventaServices.computeTotal({
+        return ventaServices.computeTotalFromDiscountPercent({
             subtotal: subtotalValor,
             impuestos: impuestosValor,
-            descuento: descuentoValor,
+            descuentoPorcentaje: descuentoValor,
         });
     }, [subtotalValor, impuestosValor, descuentoValor]);
+    const baseDespuesDescuento = Math.max(
+        0,
+        Number(subtotalValor ?? 0) - ventaServices.computeDescuento(subtotalValor, descuentoValor),
+    );
 
     useEffect(() => {
         form.setValue("total", computedTotal, { shouldDirty: true });
@@ -130,37 +156,69 @@ export function SaleCreateEditDialog({
 
     const abonosDeEstaVenta = useMemo(() => {
         if (!isEdit || !formData.id_venta) return [];
-        return mockAbonos
-            .filter((a) => a.id_venta === formData.id_venta)
-            .map((a) => ({
-                ...a,
-                metodo_pago: metodosPagoCatalogo.find((m) => m.id_metodo_pago === a.id_metodo_pago)?.nombre ?? "",
-            }));
-    }, [isEdit, formData.id_venta]);
+        const fromForm = Array.isArray(formData.abonos) && formData.abonos.length > 0 ? formData.abonos : null;
+        const rawList = fromForm ?? mockAbonos.filter((a) => Number(a.id_venta) === Number(formData.id_venta));
+        return rawList.map((a) => ({
+            ...a,
+            metodo_pago: a.metodo_pago || metodosPagoCatalogo.find((m) => Number(m.id_metodo_pago) === Number(a.id_metodo_pago))?.nombre || "",
+        }));
+    }, [isEdit, formData.id_venta, formData.abonos]);
 
-    const sumaAbonos = useMemo(() => {
-        if (!formData.id_venta) return 0;
-        return abonoServices.getSumaAbonos(formData.id_venta);
-    }, [formData.id_venta]);
+    const sumaAbonosPrevios = useMemo(() => {
+        return abonosDeEstaVenta.reduce((sum, a) => sum + Number(a.monto ?? 0), 0);
+    }, [abonosDeEstaVenta]);
 
-    const handleInternalSubmit = (validatedData) => {
+    const totalAbonadoConNuevo = sumaAbonosPrevios + Number(abonoPagoAhora ?? 0);
+    const saldoPendiente = Math.max(0, computedTotal - totalAbonadoConNuevo);
+
+    useEffect(() => {
+        if (form.getValues("estado") === "CANCELADA") return;
+        const nextStatus = totalAbonadoConNuevo >= computedTotal && computedTotal > 0
+            ? "PAGADA"
+            : totalAbonadoConNuevo > 0
+                ? "PARCIAL"
+                : "PENDIENTE";
+        if (form.getValues("estado") !== nextStatus) {
+            form.setValue("estado", nextStatus, { shouldDirty: true });
+        }
+    }, [totalAbonadoConNuevo, computedTotal, form]);
+
+    const handleInternalSubmit = async (validatedData) => {
+        if (submittingRef.current || isSaving) return;
+        const abonoNuevo = Number(abonoPagoAhora ?? 0);
+        const maxAbonoPermitido = Math.max(0, computedTotal - sumaAbonosPrevios);
+        if (abonoNuevo > maxAbonoPermitido && computedTotal > 0) {
+            toast.error(`El abono de $${abonoNuevo.toLocaleString("es-CO")} supera el saldo pendiente de $${maxAbonoPermitido.toLocaleString("es-CO")}.`);
+            return;
+        }
         const payload = {
             ...validatedData,
             id_reserva: Number(validatedData.id_reserva),
             subtotal: Number(validatedData.subtotal ?? 0),
             impuestos: Number(validatedData.impuestos ?? 0),
-            descuento: Number(validatedData.descuento ?? 0),
+            descuento: ventaServices.computeDescuento(validatedData.subtotal, validatedData.descuento),
             total: Number(validatedData.total ?? 0),
+            ...(abonoNuevo > 0
+                ? {
+                    abono_inicial: abonoNuevo,
+                    id_metodo_pago_inicial: Number(metodoPagoAbono || 1),
+                    referencia_inicial: referenciaAbono || (isEdit ? "Abono registrado en edición de venta" : "Abono inicial en creación de venta"),
+                }
+                : {}),
         };
         if (isEdit && formData.numero_venta) {
             payload.numero_venta = formData.numero_venta;
             payload.id_venta = formData.id_venta;
         }
-        setFormData({ ...formData, ...payload });
+        submittingRef.current = true;
+        setIsSaving(true);
         try {
-            onSubmit(payload);
+            await onSubmit(payload);
         } catch (err) {
             toast.error(err?.message ?? "Error al guardar la venta.");
+        } finally {
+            submittingRef.current = false;
+            setIsSaving(false);
         }
     };
 
@@ -217,7 +275,7 @@ export function SaleCreateEditDialog({
                                                 </SelectTrigger>
                                             </FormControl>
                                             <SelectContent>
-                                                {RESERVA_OPTIONS.map((opt) => {
+                                                {reservaVentaOptions.map((opt) => {
                                                     const reservadaYa = mockVentas.some(
                                                         (v) => v.id_reserva === Number(opt.value) &&
                                                             (!isEdit || v.id_venta !== formData.id_venta)
@@ -245,7 +303,7 @@ export function SaleCreateEditDialog({
                                 )}
                             />
 
-                            <div className="grid grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormField
                                     control={form.control}
                                     name="fecha_venta"
@@ -264,15 +322,89 @@ export function SaleCreateEditDialog({
                                     name="subtotal"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Subtotal ($)</FormLabel>
+                                            <FormLabel>Precio del Tour / Reserva ($ COP)</FormLabel>
+                                            <FormControl>
+                                                <CurrencyInput
+                                                    value={field.value}
+                                                    onChange={field.onChange}
+                                                    onBlur={field.onBlur}
+                                                    name={field.name}
+                                                    placeholder="$ 0"
+                                                />
+                                            </FormControl>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Valor total de la reserva del tour.
+                                            </p>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <div className="space-y-2">
+                                    <FormLabel>Valor que paga en Abono ($ COP)</FormLabel>
+                                    <CurrencyInput
+                                        value={abonoPagoAhora}
+                                        onChange={(val) => setAbonoPagoAhora(val)}
+                                        placeholder="$ 0"
+                                    />
+                                    <p className="text-[11px] text-muted-foreground">
+                                        {abonoPagoAhora > 0
+                                            ? `Se registrará un abono por $${Number(abonoPagoAhora).toLocaleString("es-CO")} COP.`
+                                            : "Ingresa aquí cuánto abona el cliente ahora."}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {abonoPagoAhora > 0 && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
+                                    <div className="space-y-1.5">
+                                        <FormLabel className="text-xs font-semibold">Método de Pago del Abono *</FormLabel>
+                                        <Select value={metodoPagoAbono} onValueChange={setMetodoPagoAbono}>
+                                            <SelectTrigger className="bg-background">
+                                                <SelectValue placeholder="Seleccione método" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {metodosPagoCatalogo.map((m) => (
+                                                    <SelectItem key={m.id_metodo_pago} value={String(m.id_metodo_pago)}>
+                                                        {m.nombre}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <FormLabel className="text-xs font-semibold">Referencia / Comprobante (opcional)</FormLabel>
+                                        <Input
+                                            className="bg-background"
+                                            value={referenciaAbono}
+                                            onChange={(e) => setReferenciaAbono(e.target.value)}
+                                            placeholder="Ej: Nequi, Transferencia, Pago en efectivo..."
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                                <FormField
+                                    control={form.control}
+                                    name="descuento"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Descuento (%)</FormLabel>
                                             <FormControl>
                                                 <Input
                                                     type="number"
                                                     {...field}
-                                                    onChange={(e) => field.onChange(Number(e.target.value))}
+                                                    value={field.value === 0 ? "" : field.value}
+                                                    onChange={(e) => field.onChange(e.target.value === "" ? 0 : Number(e.target.value))}
                                                     placeholder="0"
+                                                    min="0"
+                                                    max="100"
+                                                    step="0.01"
                                                 />
                                             </FormControl>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Equivale a -${ventaServices.computeDescuento(subtotalValor, descuentoValor).toLocaleString("es-CO")} COP.
+                                            </p>
                                             <FormMessage />
                                         </FormItem>
                                     )}
@@ -282,87 +414,40 @@ export function SaleCreateEditDialog({
                                     name="impuestos"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Impuestos ($)</FormLabel>
+                                            <FormLabel>Impuestos adicionales ($ COP)</FormLabel>
                                             <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    onChange={(e) => field.onChange(Number(e.target.value))}
-                                                    placeholder="0"
+                                                <CurrencyInput
+                                                    value={field.value}
+                                                    onChange={field.onChange}
+                                                    onBlur={field.onBlur}
+                                                    name={field.name}
+                                                    placeholder="$ 0"
                                                 />
                                             </FormControl>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Base gravable: ${baseDespuesDescuento.toLocaleString("es-CO")} COP.
+                                            </p>
                                             <FormMessage />
                                         </FormItem>
                                     )}
                                 />
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <FormField
-                                    control={form.control}
-                                    name="descuento"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Descuento ($)</FormLabel>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    onChange={(e) => field.onChange(Number(e.target.value))}
-                                                    placeholder="0"
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <div className="space-y-2">
-                                    <FormLabel>Total (calculado)</FormLabel>
-                                    <Badge variant="outline" className="text-sm py-2 px-3 font-mono w-full justify-start bg-primary/10 text-primary font-semibold">
-                                        ${computedTotal.toLocaleString()}
-                                    </Badge>
-                                    <p className="text-xs text-muted-foreground">
-                                        subtotal + impuestos - descuento
-                                    </p>
-                                    {isEdit && formData.total != null && (
-                                        <p className="text-xs text-muted-foreground">
-                                            Suma abonos: ${sumaAbonos.toLocaleString()} · Saldo: ${Math.max(0, computedTotal - sumaAbonos).toLocaleString()}
-                                        </p>
-                                    )}
+                                <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 space-y-1.5">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <span className="text-muted-foreground font-medium">Total Venta:</span>
+                                        <span className="font-bold text-primary text-sm">${computedTotal.toLocaleString("es-CO")} COP</span>
+                                    </div>
+                                    <div className="flex items-center justify-between text-xs">
+                                        <span className="text-muted-foreground">Abonado total:</span>
+                                        <span className="font-semibold text-emerald-700">${totalAbonadoConNuevo.toLocaleString("es-CO")} COP</span>
+                                    </div>
+                                    <div className="flex items-center justify-between text-xs border-t pt-1">
+                                        <span className="font-medium text-muted-foreground">Saldo Pendiente:</span>
+                                        <span className={`font-bold ${saldoPendiente > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                                            ${saldoPendiente.toLocaleString("es-CO")} COP
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
-
-                            <FormField
-                                control={form.control}
-                                name="estado"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Estado de Venta *</FormLabel>
-                                        <Select
-                                            onValueChange={field.onChange}
-                                            defaultValue={field.value}
-                                            value={field.value}
-                                        >
-                                            <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                {ESTADO_VENTA_SIN_TODOS.map((opt) => (
-                                                    <SelectItem key={opt.value} value={opt.value}>
-                                                        {opt.label}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        <p className="text-xs text-muted-foreground">
-                                            PENDIENTE / PARCIAL / PAGADA se actualizan automáticamente según abonos.
-                                        </p>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
 
                             <FormField
                                 control={form.control}
@@ -408,14 +493,43 @@ export function SaleCreateEditDialog({
                                     </div>
                                 </div>
                             )}
+                            <FormField
+                                control={form.control}
+                                name="estado"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Estado de Venta *</FormLabel>
+                                        <Select
+                                            onValueChange={field.onChange}
+                                            defaultValue={field.value}
+                                            value={field.value}
+                                        >
+                                            <FormControl>
+                                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                {ESTADO_VENTA_SIN_TODOS.map((opt) => (
+                                                    <SelectItem key={opt.value} value={opt.value}>
+                                                        {opt.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <p className="text-xs text-muted-foreground">
+                                            PENDIENTE / PARCIAL / PAGADA se actualizan automáticamente según abonos.
+                                        </p>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
                         </div>
 
                         <DialogFooter className="pt-4">
-                            <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
+                            <Button variant="outline" type="button" disabled={isSaving} onClick={() => onOpenChange(false)}>
                                 Cancelar
                             </Button>
-                            <Button type="submit">
-                                {isEdit ? "Guardar Cambios" : "Crear Venta"}
+                            <Button type="submit" disabled={isSaving || form.formState.isSubmitting}>
+                                {isSaving || form.formState.isSubmitting ? "Guardando..." : isEdit ? "Guardar Cambios" : "Crear Venta"}
                             </Button>
                         </DialogFooter>
                     </form>

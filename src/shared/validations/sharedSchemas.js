@@ -113,6 +113,44 @@ export const requiredDateSchema = (message = "La fecha es obligatoria.") =>
     .min(1, message)
     .refine((v) => !isNaN(new Date(v).getTime()), "La fecha no es válida.");
 
+export const MIN_ADULT_AGE = 18;
+
+/** Edad en años completos para una fecha YYYY-MM-DD; null si no es válida. */
+export function getAgeFromDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ""));
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const birth = new Date(year, month - 1, day);
+  if (birth.getFullYear() !== year || birth.getMonth() !== month - 1 || birth.getDate() !== day) return null;
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  if (today.getMonth() < month - 1 || (today.getMonth() === month - 1 && today.getDate() < day)) age -= 1;
+  return age >= 0 ? age : null;
+}
+
+/** Fecha máxima permitida para ser mayor de edad (YYYY-MM-DD), útil para `max` en inputs date. */
+export function getAdultMaxDate() {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - MIN_ADULT_AGE);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const adultCheck = (v) => {
+  const age = getAgeFromDate(v);
+  return age !== null && age >= MIN_ADULT_AGE;
+};
+
+export const adultBirthDateSchema = (required = true) =>
+  z
+    .string()
+    .nullish()
+    .or(z.literal(""))
+    .transform((v) => v || "")
+    .refine((v) => (required ? !!v : true), "La fecha de nacimiento es obligatoria.")
+    .refine((v) => !v || getAgeFromDate(v) !== null, "La fecha de nacimiento no es válida.")
+    .refine((v) => !v || getAgeFromDate(v) === null || adultCheck(v), "Debes ser mayor de 18 años para registrarte.");
+
 export const optionalDateSchema = () =>
   z
     .string()
@@ -242,20 +280,24 @@ export const estadoVentaSchema = enumSchema(
   "Seleccione un estado."
 );
 
-export const bigIntIdSchema = z.union([
-  z
-    .number({ invalid_type_error: "Debe ser un ID numérico." })
-    .int("Debe ser entero.")
-    .positive("ID debe ser positivo."),
-  z
-    .string()
-    .trim()
-    .refine((v) => /^\d+$/.test(v), "Debe ser un ID numérico.")
-    .transform((v) => Number(v)),
-]);
+export const bigIntIdSchema = z.preprocess(
+  (val) => {
+    if (val === null || val === undefined || val === "") return 0;
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.trunc(n) : 0;
+  },
+  z.number({ invalid_type_error: "Seleccione una opción válida." }).int(),
+);
 
 export const requiredBigIntSchema = (message = "Seleccione una opción.") =>
-  bigIntIdSchema.refine((v) => Number(v) > 0, message);
+  z.preprocess(
+    (val) => {
+      if (val === null || val === undefined || val === "") return 0;
+      const n = Number(val);
+      return Number.isFinite(n) ? Math.trunc(n) : 0;
+    },
+    z.number({ required_error: message, invalid_type_error: message }).int().min(1, message),
+  );
 
 export const emailLowercaseSchema = emailSchema.transform((v) =>
   v.toLowerCase()

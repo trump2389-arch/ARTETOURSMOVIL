@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { AdminSidebar } from "./AdminSidebar";
 import { AdminTopbar } from "./AdminTopbar";
-import { menuItems } from "../layoutServices";
+import { getMenuForRole, normalizeUserRole } from "../layoutServices";
+import { useAuth } from "@/features/auth/AuthProvider";
 export function AdminLayout({ children }) {
+    const { user } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [darkMode, setDarkMode] = useState(false);
     const [currentPath] = useState(window.location.pathname);
@@ -10,7 +12,8 @@ export function AdminLayout({ children }) {
         setDarkMode(!darkMode);
         document.documentElement.classList.toggle("dark");
     };
-    const layoutMenu = menuItems;
+    const activeRole = normalizeUserRole(user);
+    const layoutMenu = getMenuForRole(activeRole);
     return (<div className="min-h-screen bg-background">
       <AdminSidebar menuItems={layoutMenu} sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen(!sidebarOpen)} currentPath={currentPath}/>
 

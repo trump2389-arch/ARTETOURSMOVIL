@@ -11,6 +11,7 @@ import { RolesTableFull } from "../components/RolesTableFull";
 import { RoleCreateDialog } from "../components/RoleCreateDialog";
 import { RoleDetailDialog } from "../components/RoleDetailDialog";
 import { RoleDeleteDialog } from "../components/RoleDeleteDialog";
+import { RolePermissionsDialog } from "../components/RolePermissionsDialog";
 
 const ROLE_STATUS_OPTIONS = [
     { value: "all", label: "Todos" },
@@ -55,15 +56,24 @@ export function RolesPage() {
 
         <Card>
           <CardContent className="pt-6">
-            <RolesTableFull items={state.items} onDetail={state.dialogs.openDetail} onEdit={state.openEdit} onDelete={state.dialogs.openDelete} onToggleStatus={state.handleToggleStatus} sortField={state.sortable.sortField} onSort={state.sortable.handleSort} getSortIcon={state.sortable.getSortIcon} totalItems={state.pagination.totalItems}/>
+            <RolesTableFull items={state.items} onDetail={state.dialogs.openDetail} onEdit={state.openEdit} onDelete={state.dialogs.openDelete} onToggleStatus={state.handleToggleStatus} onPermissions={state.openPermissions} sortField={state.sortable.sortField} onSort={state.sortable.handleSort} getSortIcon={state.sortable.getSortIcon} totalItems={state.pagination.totalItems}/>
             <TablePagination currentPage={state.pagination.currentPage} totalPages={state.pagination.totalPages} totalItems={state.pagination.totalItems} onPageChange={state.pagination.goToPage} itemsLabel="roles"/>
           </CardContent>
         </Card>
       </div>
 
-      <RoleCreateDialog open={state.dialogs.isCreateOpen} onOpenChange={state.dialogs.setIsCreateOpen} formData={state.formData} setFormData={state.setFormData} onTogglePermission={state.togglePermission} onSubmit={state.handleCreate}/>
+      <RoleCreateDialog open={state.dialogs.isCreateOpen} onOpenChange={state.dialogs.setIsCreateOpen} formData={state.formData} onSubmit={state.handleCreate}/>
 
-      <RoleCreateDialog open={state.dialogs.isEditOpen} onOpenChange={state.dialogs.setIsEditOpen} formData={state.formData} setFormData={state.setFormData} onTogglePermission={state.togglePermission} onSubmit={state.handleEdit} isEdit/>
+      <RoleCreateDialog open={state.dialogs.isEditOpen} onOpenChange={state.dialogs.setIsEditOpen} formData={state.formData} onSubmit={state.handleEdit} isEdit/>
+
+      <RolePermissionsDialog
+        open={Boolean(state.permissionRole)}
+        onOpenChange={(open) => {
+          if (!open) state.setPermissionRole(null);
+        }}
+        role={state.permissionRole}
+        onSave={state.handleSavePermissions}
+      />
 
       <RoleDetailDialog
         open={state.dialogs.isDetailOpen}

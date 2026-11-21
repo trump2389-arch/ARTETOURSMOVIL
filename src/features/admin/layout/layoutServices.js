@@ -105,17 +105,34 @@ export const upcomingTours = [
     },
 ];
 export const menuItems = [
-    { icon: "LayoutDashboard", label: "Dashboard", href: "/dashboard" },
-    { icon: "Users", label: "Usuarios", href: "/dashboard/users" },
-    { icon: "UserCheck", label: "Roles", href: "/dashboard/roles" },
-    { icon: "Users", label: "Guías", href: "/dashboard/guides" },
-    { icon: "Calendar", label: "Tours", href: "/dashboard/tours" },
-    { icon: "FileText", label: "Categorías de Tours", href: "/dashboard/tour-types" },
-    { icon: "FileText", label: "Reservas", href: "/dashboard/bookings" },
-    { icon: "UserCheck", label: "Clientes", href: "/dashboard/clients" },
-    { icon: "FileText", label: "Ventas", href: "/dashboard/sales" },
-    { icon: "Calendar", label: "Salidas de Tours", href: "/dashboard/groups" },
-    { icon: "FileText", label: "Abonos", href: "/dashboard/payments" },
-    { icon: "FileText", label: "Reportes", href: "/dashboard/reports" },
-    { icon: "Settings", label: "Configuración", href: "/dashboard/settings" },
+    { icon: "LayoutDashboard", label: "Dashboard", href: "/dashboard", roles: ["ADMINISTRADOR", "GUIA", "TURISTA"] },
+    { icon: "UserCheck", label: "Roles", href: "/dashboard/roles", roles: ["ADMINISTRADOR"] },
+    { icon: "Users", label: "Usuarios", href: "/dashboard/users", roles: ["ADMINISTRADOR"] },
+    { icon: "Users", label: "Guías", href: "/dashboard/guides", roles: ["ADMINISTRADOR", "TURISTA"] },
+    { icon: "FileText", label: "Categorías de Tours", href: "/dashboard/tour-types", roles: ["ADMINISTRADOR"] },
+    { icon: "Calendar", label: "Tours", href: "/dashboard/tours", roles: ["ADMINISTRADOR", "GUIA", "TURISTA"] },
+    { icon: "Calendar", label: "Salidas de Tours", href: "/dashboard/groups", roles: ["ADMINISTRADOR", "GUIA"] },
+    { icon: "UserCheck", label: "Clientes", href: "/dashboard/clients", roles: ["ADMINISTRADOR", "TURISTA"] },
+    { icon: "FileText", label: "Reservas", href: "/dashboard/bookings", roles: ["ADMINISTRADOR", "GUIA", "TURISTA"] },
+    { icon: "FileText", label: "Ventas", href: "/dashboard/sales", roles: ["ADMINISTRADOR"] },
+    { icon: "FileText", label: "Abonos", href: "/dashboard/payments", roles: ["ADMINISTRADOR"] },
+    { icon: "Settings", label: "Configuración", href: "/dashboard/settings", roles: ["ADMINISTRADOR", "GUIA", "TURISTA"] },
 ];
+
+export function normalizeUserRole(user) {
+    const rawRole = window.localStorage.getItem("artetours_active_role") || user?.roles?.[0] || user?.rol || "ADMINISTRADOR";
+    const cleaned = String(rawRole)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toUpperCase();
+    if (["ADMIN", "ADMINISTRADOR", "ADMINISTRATOR"].includes(cleaned)) return "ADMINISTRADOR";
+    if (["GUIA", "GUIDE"].includes(cleaned)) return "GUIA";
+    if (["TURISTA", "TOURIST", "CLIENTE"].includes(cleaned)) return "TURISTA";
+    return "ADMINISTRADOR";
+}
+
+export function getMenuForRole(role) {
+    const activeRole = String(role || "ADMINISTRADOR").toUpperCase();
+    return menuItems.filter((item) => !item.roles || item.roles.includes(activeRole));
+}

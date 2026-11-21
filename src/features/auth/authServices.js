@@ -1,152 +1,79 @@
-import { supabase, isSupabaseConfigured, withMockDelay } from "@/shared/lib/supabase.js";
-import { api, isApiConfigured } from "@/shared/lib/api";
+import { api, clearApiSession, isApiConfigured } from "@/shared/lib/api";
 
-const SIMULATE_DELAY = 1500;
-
-async function mockLogin({ correo, password, redirectTo = "/dashboard" }) {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      window.location.href = redirectTo;
-      resolve();
-    }, SIMULATE_DELAY);
-  });
-}
-
-async function mockRegister(payload) {
-  const snakePayload = {
-    usuario: payload.usuario
-      ? {
-          nombre: payload.usuario.nombre,
-          apellido: payload.usuario.apellido,
-          correo: payload.usuario.correo,
-          telefono: payload.usuario.telefono,
-          password: payload.usuario.password,
-          rol: payload.usuario.rol,
-        }
-      : null,
-    turista: payload.turista
-      ? {
-          tipo_documento: payload.turista.tipo_documento,
-          numero_documento: payload.turista.numero_documento,
-          nacionalidad: payload.turista.nacionalidad,
-          fecha_nacimiento: payload.turista.fecha_nacimiento,
-          genero: payload.turista.genero,
-        }
-      : null,
-  };
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      window.location.href = "/login";
-      resolve(snakePayload);
-    }, SIMULATE_DELAY);
-  });
+function requireApiConfig() {
+  if (!isApiConfigured) {
+    throw new Error("Configura VITE_API_URL para conectar con la API y PostgreSQL.");
+  }
 }
 
 export const authServices = {
-  login: async ({ correo, password, redirectTo = "/dashboard" }) => {
-    if (isApiConfigured) {
-      const data = await api.post("/auth/login", { email: correo, password });
-      const accessToken = data?.session?.access_token;
-      if (accessToken) window.localStorage.setItem("artetours_access_token", accessToken);
-      if (data?.user) window.localStorage.setItem("artetours_user", JSON.stringify(data.user));
-      window.location.href = redirectTo;
-      return data;
+  logout: async () => {
+    clearApiSession();
+    window.localStorage.removeItem("artetours_active_role");
+    window.location.assign("/login");
+  },
+
+  login: async ({ correo, password, redirectTo = "/dashboard", preferredRole = null }) => {
+    requireApiConfig();
+    const data = await api.post("/auth/login", { email: correo, password });
+    const session = data?.session;
+    if (!session?.access_token || !data?.user) {
+      throw new Error("El inicio de sesión no devolvió una sesión válida.");
     }
-    if (isSupabaseConfigured) {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: correo,
-        password: password,
-      });
-      if (error) throw error;
-      window.location.href = redirectTo;
-      return data;
+    const userToStore = preferredRole
+      ? { ...data.user, roles: [preferredRole] }
+      : data.user;
+    window.localStorage.setItem("artetours_access_token", session.access_token);
+    window.localStorage.setItem("artetours_user", JSON.stringify(userToStore));
+    if (preferredRole) {
+      window.localStorage.setItem("artetours_active_role", preferredRole);
+    } else {
+      window.localStorage.removeItem("artetours_active_role");
     }
-    return mockLogin({ correo, password, redirectTo });
+    window.location.href = redirectTo;
+    return data;
+  },
+
+  quickLoginByRole: async (roleName, redirectTo = "/dashboard") => {
+    requireApiConfig();
+    const data = await api.post("/auth/quick-role", { role: roleName });
+    const session = data?.session;
+    if (!session?.access_token || !data?.user) {
+      throw new Error("No se pudo iniciar sesión con el rol seleccionado.");
+    }
+    const normalizedRole = String(roleName || "ADMINISTRADOR").toUpperCase();
+    const userWithRole = { ...data.user, roles: [normalizedRole] };
+    window.localStorage.setItem("artetours_access_token", session.access_token);
+    window.localStorage.setItem("artetours_user", JSON.stringify(userWithRole));
+    window.localStorage.setItem("artetours_active_role", normalizedRole);
+    window.location.href = redirectTo;
+    return data;
   },
 
   register: async (payload) => {
-    if (isApiConfigured) {
-      const data = await api.post("/auth/register", {
-        email: payload.usuario.correo,
-        password: payload.usuario.password,
-        profile: {
-          nombre: payload.usuario.nombre,
-          apellido: payload.usuario.apellido,
-          telefono: payload.usuario.telefono,
-          estado: "ACTIVO",
-          rol: payload.usuario.rol,
-          turista: payload.turista,
-        },
-      });
-      window.location.href = "/login";
-      return data;
-    }
-    if (isSupabaseConfigured) {
-      const { data: authData, error: signUpError } = await supabase.auth.signUp({
-        email: payload.usuario.correo,
-        password: payload.usuario.password,
-        options: {
-          data: {
-            nombre: payload.usuario.nombre,
-            apellido: payload.usuario.apellido,
-            telefono: payload.usuario.telefono,
-            rol: payload.usuario.rol,
-          },
-        },
-      });
-      if (signUpError) throw signUpError;
-
-      const authUserId = authData?.user?.id;
-      const usuarioPayload = {
-        auth_id: authUserId,
+    requireApiConfig();
+    const data = await api.post("/auth/register", {
+      email: payload.usuario.correo,
+      password: payload.usuario.password,
+      profile: {
         nombre: payload.usuario.nombre,
         apellido: payload.usuario.apellido,
-        correo: payload.usuario.correo,
         telefono: payload.usuario.telefono,
+        estado: "ACTIVO",
         rol: payload.usuario.rol,
-      };
-      const { data: usuarioData, error: usuarioError } = await supabase
-        .from("usuarios")
-        .insert(usuarioPayload)
-        .select()
-        .single();
-      if (usuarioError) throw usuarioError;
-
-      if (payload.turista && usuarioData?.id) {
-        const turistaPayload = {
-          usuario_id: usuarioData.id,
-          tipo_documento: payload.turista.tipo_documento,
-          numero_documento: payload.turista.numero_documento,
-          nacionalidad: payload.turista.nacionalidad,
-          fecha_nacimiento: payload.turista.fecha_nacimiento,
-          genero: payload.turista.genero,
-        };
-        const { error: turistaError } = await supabase
-          .from("turistas")
-          .insert(turistaPayload);
-        if (turistaError) throw turistaError;
-      }
-
-      window.location.href = "/login";
-      return { usuarioData, authData };
-    }
-    return mockRegister(payload);
+        turista: {
+          ...payload.turista,
+          fecha_nacimiento: payload.turista.fecha_nacimiento || null,
+        },
+      },
+    });
+    window.location.href = "/login";
+    return data;
   },
 
-  forgotPassword: async (_email) => {
-    if (isApiConfigured) {
-      return api.post("/auth/forgot-password", { email: _email });
-    }
-    if (isSupabaseConfigured) {
-      const { error } = await supabase.auth.resetPasswordForEmail(_email);
-      if (error) throw error;
-      return;
-    }
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve();
-      }, SIMULATE_DELAY);
-    });
+  forgotPassword: async (email) => {
+    requireApiConfig();
+    return api.post("/auth/forgot-password", { email });
   },
 
   validatePasswordStrength: (password) => {
@@ -163,24 +90,7 @@ export const authServices = {
 };
 
 export async function currentUser() {
-  if (isApiConfigured) {
-    const token = window.localStorage.getItem("artetours_access_token");
-    if (!token) return null;
-    try {
-      const user = await api.get("/auth/me");
-      window.localStorage.setItem("artetours_user", JSON.stringify(user));
-      return user;
-    } catch {
-      window.localStorage.removeItem("artetours_access_token");
-      window.localStorage.removeItem("artetours_user");
-      return null;
-    }
-  }
-  if (isSupabaseConfigured) {
-    const { data: { user }, error } = await supabase.auth.getUser();
-    if (error) return null;
-    return user;
-  }
-  await withMockDelay(null, 300);
-  return null;
+  requireApiConfig();
+  if (!window.localStorage.getItem("artetours_access_token")) return null;
+  return api.get("/auth/me");
 }

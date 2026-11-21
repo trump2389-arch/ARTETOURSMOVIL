@@ -69,6 +69,7 @@ export function ToursPage() {
                             onEdit={state.openEdit}
                             onDelete={state.dialogs.openDelete}
                             onToggleStatus={state.handleToggleStatus}
+                            onDuplicate={state.handleDuplicate}
                             sortField={state.sortable.sortField}
                             onSort={state.sortable.handleSort}
                             getSortIcon={state.sortable.getSortIcon}
@@ -90,6 +91,8 @@ export function ToursPage() {
                 onOpenChange={state.dialogs.setIsCreateOpen}
                 formData={state.formData}
                 setFormData={state.setFormData}
+                tours={state.tours}
+                routeSchemaAvailable={state.routeSchemaAvailable}
                 onSubmit={state.handleCreate}
             />
 
@@ -98,6 +101,9 @@ export function ToursPage() {
                 onOpenChange={state.dialogs.setIsEditOpen}
                 formData={state.formData}
                 setFormData={state.setFormData}
+                tourId={state.dialogs.selectedItem?.id_tour ?? state.dialogs.selectedItem?.id}
+                tours={state.tours}
+                routeSchemaAvailable={state.routeSchemaAvailable}
                 onSubmit={state.handleEdit}
                 isEdit
             />

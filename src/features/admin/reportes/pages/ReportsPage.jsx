@@ -7,6 +7,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/shared/components/ui
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/components/ui/table";
 import { Badge } from "@/shared/components/ui/badge";
 export function ReportsPage() {
+    return (
+      <DashboardLayout>
+        <ReportsContent />
+      </DashboardLayout>
+    );
+}
+
+export function ReportsContent() {
     const state = useReportsPage();
     const SortableHeader = ({ field, children, sortable }) => (<TableHead onClick={() => sortable.handleSort(field)} className="cursor-pointer select-none">
         <div className="flex items-center">
@@ -14,8 +22,7 @@ export function ReportsPage() {
             {sortable.getSortIcon(field)}
         </div>
     </TableHead>);
-    return (<DashboardLayout>
-      <div className="space-y-6">
+    return (<div className="space-y-6">
         <PageHeader title="Reportes y Análisis" subtitle="Visualiza métricas clave y genera reportes"/>
 
         <ReportsStatsGrid stats={state.summary.stats} columns={4}/>
@@ -25,9 +32,9 @@ export function ReportsPage() {
         <SearchToolbar searchTerm={state.monthlySearch.searchTerm} onSearchChange={state.monthlySearch.setSearchTerm} searchPlaceholder="Buscar en reportes..." statusFilter={state.reportType} onStatusFilterChange={state.setReportType} statusOptions={state.reportTypes} statusFilterPlaceholder="Tipo reporte" hasActiveFilters={state.hasActiveFilters} onToggleFilters={state.clearFilters} onExport={state.handleExportCSV}/>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <MonthlyChart />
-          <ToursChart />
-          <GuidesChart />
+          <MonthlyChart data={state.tableData.monthly} />
+          <ToursChart data={state.tableData.tours} />
+          <GuidesChart data={state.tableData.guides} />
         </div>
 
         <Card>
@@ -121,6 +128,5 @@ export function ReportsPage() {
             </div>
           </CardContent>
         </Card>
-      </div>
-    </DashboardLayout>);
+      </div>);
 }

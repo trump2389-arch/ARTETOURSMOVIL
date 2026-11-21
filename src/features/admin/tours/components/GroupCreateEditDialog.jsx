@@ -33,20 +33,6 @@ import { mockGuides } from "@/features/admin/guias/guideServices";
 import { salidaSchema } from "../validations/tourValidation";
 import { ESTADO_SALIDA_OPTIONS } from "@/shared/constants/dbEnums";
 
-const TOUR_OPTIONS = Array.isArray(mockTours)
-    ? mockTours.map((t) => ({
-          value: String(t.id_tour ?? t.id),
-          label: t.nombre ?? t.name,
-      }))
-    : [];
-
-const GUIA_OPTIONS = Array.isArray(mockGuides)
-    ? mockGuides.map((g) => ({
-          value: String(g.id_guia ?? g.id),
-          label: g.nombre ?? g.name,
-      }))
-    : [];
-
 export function GroupCreateEditDialog({
     open,
     onOpenChange,
@@ -55,34 +41,47 @@ export function GroupCreateEditDialog({
     onSubmit,
     isEdit = false,
 }) {
+    const tourOptions = mockTours.map((tour) => ({ value: String(tour.id_tour ?? tour.id), label: tour.nombre ?? tour.name }));
     const form = useForm({
         defaultValues: { ...formData },
         resolver: zodResolver(salidaSchema),
         mode: "onChange",
     });
+    const selectedGuideId = form.watch("id_guia");
+    const guideOptions = mockGuides
+        .filter((guide) => {
+            const id = guide.id_guia ?? guide.id;
+            const alreadyAssigned = selectedGuideId != null && String(id) === String(selectedGuideId);
+            return alreadyAssigned || (guide.activo !== false && guide.disponibilidad !== false);
+        })
+        .map((guide) => ({
+            value: String(guide.id_guia ?? guide.id),
+            label: [guide.firstName, guide.lastName].filter(Boolean).join(" ") || guide.nombre || guide.name || "Guía",
+        }));
 
     useEffect(() => {
         if (open) {
             form.reset({ ...formData });
         }
-    }, [open, formData, form]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
 
     const cupoMaximo = form.watch("cupo_maximo");
-    const cuposDisponibles = cupoMaximo ? Number(cupoMaximo) : 0;
+    const occupiedSpots = isEdit
+        ? Math.max(0, Number(formData?.cupo_maximo ?? 0) - Number(formData?.cupos_disponibles ?? formData?.cupo_maximo ?? 0))
+        : 0;
+    const cuposDisponibles = cupoMaximo ? Math.max(0, Number(cupoMaximo) - occupiedSpots) : 0;
 
     const handleValidSubmit = (validData) => {
         const id_tour = validData.id_tour ? Number(validData.id_tour) : null;
         const id_guia = validData.id_guia ? Number(validData.id_guia) : null;
+        const newMax = validData.cupo_maximo ? Number(validData.cupo_maximo) : null;
         const payload = {
             ...validData,
             id_tour,
             id_guia,
-            cupo_maximo: validData.cupo_maximo
-                ? Number(validData.cupo_maximo)
-                : null,
-            cupos_disponibles: validData.cupo_maximo
-                ? Number(validData.cupo_maximo)
-                : null,
+            cupo_maximo: newMax,
+            cupos_disponibles: newMax != null ? Math.max(0, newMax - occupiedSpots) : null,
         };
         setFormData(payload);
         onSubmit(payload);
@@ -118,7 +117,7 @@ export function GroupCreateEditDialog({
                                                 </SelectTrigger>
                                             </FormControl>
                                             <SelectContent>
-                                                {TOUR_OPTIONS.map((opt) => (
+                                                {tourOptions.map((opt) => (
                                                     <SelectItem key={opt.value} value={opt.value}>
                                                         {opt.label}
                                                     </SelectItem>
@@ -137,7 +136,7 @@ export function GroupCreateEditDialog({
                                         <FormLabel>Guía (opcional)</FormLabel>
                                         <Select
                                             onValueChange={(v) =>
-                                                field.onChange(v ? Number(v) : null)
+                                                field.onChange(v === "__none__" ? null : Number(v))
                                             }
                                             value={
                                                 field.value != null
@@ -151,7 +150,8 @@ export function GroupCreateEditDialog({
                                                 </SelectTrigger>
                                             </FormControl>
                                             <SelectContent>
-                                                {GUIA_OPTIONS.map((opt) => (
+                                                <SelectItem value="__none__">Sin asignar</SelectItem>
+                                                {guideOptions.map((opt) => (
                                                     <SelectItem key={opt.value} value={opt.value}>
                                                         {opt.label}
                                                     </SelectItem>
@@ -236,33 +236,6 @@ export function GroupCreateEditDialog({
                                     </FormItem>
                                 )}
                             />
-                            <FormField
-                                control={form.control}
-                                name="estado"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Estado</FormLabel>
-                                        <Select
-                                            onValueChange={field.onChange}
-                                            value={field.value}
-                                        >
-                                            <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Seleccionar estado" />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                {ESTADO_SALIDA_OPTIONS.map((opt) => (
-                                                    <SelectItem key={opt.value} value={opt.value}>
-                                                        {opt.label}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
                             <div className="space-y-2">
                                 <FormLabel>Cupos Disponibles (inicial)</FormLabel>
                                 <Badge variant="outline" className="h-9 px-3 w-full justify-center text-sm font-medium inline-flex">
@@ -282,6 +255,30 @@ export function GroupCreateEditDialog({
                                                 rows={3}
                                             />
                                         </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={form.control}
+                                name="estado"
+                                render={({ field }) => (
+                                    <FormItem className="col-span-2">
+                                        <FormLabel>Estado</FormLabel>
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Seleccionar estado" />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                {ESTADO_SALIDA_OPTIONS.map((opt) => (
+                                                    <SelectItem key={opt.value} value={opt.value}>
+                                                        {opt.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
                                         <FormMessage />
                                     </FormItem>
                                 )}

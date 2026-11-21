@@ -1,5 +1,6 @@
 import { Building2, LayoutDashboard, Users, Calendar, UserCheck, FileText, Settings, LogOut, X, Menu, } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { authServices } from "@/features/auth/authServices";
 const iconMap = {
     LayoutDashboard,
     Users,
@@ -35,7 +36,7 @@ export function AdminSidebar({ menuItems, sidebarOpen, onToggleSidebar, currentP
         </nav>
 
         <div className="p-4 border-t border-border">
-          <button onClick={() => (window.location.href = "/")} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-destructive hover:bg-destructive/10 transition-all w-full ${!sidebarOpen ? "justify-center" : ""}`}>
+          <button onClick={() => void authServices.logout()} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-destructive hover:bg-destructive/10 transition-all w-full ${!sidebarOpen ? "justify-center" : ""}`}>
             <LogOut className="h-5 w-5 flex-shrink-0"/>
             {sidebarOpen && <span>Cerrar Sesión</span>}
           </button>

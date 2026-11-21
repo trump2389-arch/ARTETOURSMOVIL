@@ -8,7 +8,7 @@ const Form = FormProvider;
 const FormFieldContext = React.createContext({});
 const FormField = ({ ...props }) => {
     return (<FormFieldContext.Provider value={{ name: props.name }}>
-      <Controller {...props}/>
+      <Controller key={props.name} {...props}/>
     </FormFieldContext.Provider>);
 };
 const useFormField = () => {

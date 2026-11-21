@@ -316,6 +316,37 @@ export function TourDetailDialog({ open, onOpenChange, tour }) {
                             value={tour.politica_cancelacion ?? ""}
                         />
                     </div>
+                    {Array.isArray(tour.paradas) && tour.paradas.length > 0 && (
+                        <div className="col-span-2 space-y-2">
+                            <Label className="text-xs text-muted-foreground">Recorrido del tour</Label>
+                            <ol className="space-y-2 rounded-md border p-3">
+                                {tour.paradas.map((stop, index) => (
+                                    <li key={stop.id_parada ?? index} className="text-sm">
+                                        <span className="font-medium">{index + 1}. {stop.nombre}</span>
+                                        <span className="block text-muted-foreground">{stop.direccion} · {Number(stop.tiempo_permanencia_minutos ?? 0)} min</span>
+                                    </li>
+                                ))}
+                            </ol>
+                        </div>
+                    )}
+                    <div className="col-span-2 grid grid-cols-2 gap-3">
+                        <div>
+                            <Label className="text-xs text-muted-foreground">Costo estimado por persona</Label>
+                            <Input disabled value={tour.costo_estimado_por_persona != null ? `$${Number(tour.costo_estimado_por_persona).toLocaleString("es-CO")} COP` : "Sin calcular"} />
+                        </div>
+                        <div>
+                            <Label className="text-xs text-muted-foreground">Precio recomendado</Label>
+                            <Input disabled value={tour.precio_recomendado != null ? `$${Number(tour.precio_recomendado).toLocaleString("es-CO")} COP` : "No disponible"} />
+                        </div>
+                        <div>
+                            <Label className="text-xs text-muted-foreground">Participantes previstos / mínimo</Label>
+                            <Input disabled value={tour.participantes_previstos != null ? `${tour.participantes_previstos} / ${tour.minimo_participantes ?? 1}` : "No disponible"} />
+                        </div>
+                        <div>
+                            <Label className="text-xs text-muted-foreground">Distancia / traslado</Label>
+                            <Input disabled value={tour.distancia_total_metros != null ? `${(Number(tour.distancia_total_metros) / 1000).toFixed(1)} km · ${Math.round(Number(tour.tiempo_desplazamiento_minutos ?? 0))} min` : "Sin calcular"} />
+                        </div>
+                    </div>
                 </div>
                 <DialogFooter>
                     <Button onClick={() => onOpenChange(false)}>Cerrar</Button>

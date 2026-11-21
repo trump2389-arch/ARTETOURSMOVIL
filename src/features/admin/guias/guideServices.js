@@ -1,4 +1,5 @@
 import { TIPO_DOCUMENTO_OPTIONS, GENERO_OPTIONS, NIVEL_IDIOMA_OPTIONS, ESTADO_USUARIO_OPTIONS } from "@/shared/constants/dbEnums";
+import { api, isApiConfigured } from "@/shared/lib/api";
 
 export const IDIOMA_OPTIONS = [
     { value: 1, label: "Español" },
@@ -7,6 +8,30 @@ export const IDIOMA_OPTIONS = [
     { value: 4, label: "Portugués" },
     { value: 5, label: "Alemán" },
     { value: 6, label: "Italiano" },
+    { value: 11, label: "Chino mandarín" },
+    { value: 12, label: "Japonés" },
+    { value: 13, label: "Coreano" },
+    { value: 14, label: "Ruso" },
+    { value: 15, label: "Árabe" },
+    { value: 16, label: "Neerlandés" },
+    { value: 17, label: "Catalán" },
+    { value: 18, label: "Euskera" },
+    { value: 19, label: "Gallego" },
+    { value: 20, label: "Sueco" },
+    { value: 21, label: "Noruego" },
+    { value: 22, label: "Danés" },
+    { value: 23, label: "Finés" },
+    { value: 24, label: "Polaco" },
+    { value: 25, label: "Turco" },
+    { value: 26, label: "Griego" },
+    { value: 27, label: "Hebreo" },
+    { value: 28, label: "Hindi" },
+    { value: 29, label: "Rumano" },
+    { value: 30, label: "Checo" },
+    { value: 31, label: "Ucraniano" },
+    { value: 32, label: "Indonesio" },
+    { value: 33, label: "Tailandés" },
+    { value: 34, label: "Vietnamita" },
 ];
 
 export const CERTIFICACION_OPTIONS = [
@@ -23,7 +48,7 @@ export const emptyGuideForm = {
     correo: "",
     telefono: "",
     estado: "ACTIVO",
-    tipo_documento: "CC",
+    tipo_documento: "",
     numero_documento: "",
     fecha_nacimiento: "",
     genero: "",
@@ -222,16 +247,19 @@ function obtenerNextId() {
 }
 
 export const guideServices = {
-    getGuias() {
+    async getGuias() {
+        if (isApiConfigured) return api.get("/guides");
         return JSON.parse(JSON.stringify(localMockGuias));
     },
 
-    getGuiaById(id) {
+    async getGuiaById(id) {
+        if (isApiConfigured) return api.get(`/guides/${id}`);
         const guia = localMockGuias.find((g) => g.id_guia === id || g.id_usuario === id);
         return guia ? JSON.parse(JSON.stringify(guia)) : null;
     },
 
-    createGuia(payload) {
+    async createGuia(payload) {
+        if (isApiConfigured) return api.post("/guides", payload);
         const nuevoId = obtenerNextId();
         const {
             firstName,
@@ -292,7 +320,8 @@ export const guideServices = {
         return JSON.parse(JSON.stringify(nuevoGuia));
     },
 
-    updateGuia(id, payload) {
+    async updateGuia(id, payload) {
+        if (isApiConfigured) return api.put(`/guides/${id}`, payload);
         const idx = localMockGuias.findIndex((g) => g.id_guia === id || g.id_usuario === id);
         if (idx === -1) return null;
 
@@ -311,7 +340,11 @@ export const guideServices = {
         return JSON.parse(JSON.stringify(actualizado));
     },
 
-    deleteGuia(id) {
+    async deleteGuia(id) {
+        if (isApiConfigured) {
+            await api.delete(`/guides/${id}`);
+            return true;
+        }
         const idx = localMockGuias.findIndex((g) => g.id_guia === id || g.id_usuario === id);
         if (idx === -1) return false;
         localMockGuias[idx].idiomas = [];

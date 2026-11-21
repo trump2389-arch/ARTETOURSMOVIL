@@ -7,11 +7,19 @@ import { useSettingsPage } from "../hooks/useSettingsPage";
 import { SettingsTabsWrapper, ProfileForm, NotificationsForm, SecurityForm, PreferencesForm, BillingForm, IntegrationsForm, } from "../components/SettingsTabs";
 export function SettingsPage() {
     const s = useSettingsPage();
+    const activeNotifCount = [
+        s.notifications.notif_email_reservas,
+        s.notifications.notif_email_usuarios,
+        s.notifications.notif_email_pagos,
+        s.notifications.notif_push_all,
+        s.notifications.notif_push_urgente,
+        s.notifications.notif_push_pagos,
+    ].filter(Boolean).length;
     const quickStats = [
         { title: "Perfil", value: "Activo", icon: User, color: "text-primary" },
-        { title: "Notificaciones", value: s.notifications.emailBookings && s.notifications.pushAll ? "5/5" : "Parcial", icon: Bell, color: "text-secondary" },
-        { title: "2FA", value: s.security.twoFactorEnabled ? "Activado" : "Desactivado", icon: Shield, color: s.security.twoFactorEnabled ? "text-success" : "text-warning" },
-        { title: "Stripe", value: s.integrations.stripeEnabled ? "Conectado" : "Desconectado", icon: CreditCard, color: s.integrations.stripeEnabled ? "text-success" : "text-destructive" },
+        { title: "Notificaciones", value: `${activeNotifCount}/6 activas`, icon: Bell, color: "text-secondary" },
+        { title: "2FA", value: s.security.fa_activado ? "Activado" : "Desactivado", icon: Shield, color: s.security.fa_activado ? "text-success" : "text-warning" },
+        { title: "Stripe", value: s.integrations.stripe_enabled ? "Conectado" : "Desconectado", icon: CreditCard, color: s.integrations.stripe_enabled ? "text-success" : "text-destructive" },
     ];
     const handleSaveAll = () => {
         s.saveSection("Perfil");

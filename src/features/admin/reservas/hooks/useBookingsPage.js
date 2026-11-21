@@ -7,7 +7,9 @@ import {
   bookingServices,
   persistStoredReservas,
   SALIDA_OPTIONS,
+  refreshBookingOptions,
 } from "../bookingServices";
+import { isApiConfigured } from "@/shared/lib/api";
 import { mockSalidasTour } from "@/features/admin/tours/tourServices";
 import { useSearchFilter } from "@/features/admin/hooks/useSearchFilter";
 import { useCrudState } from "@/features/admin/hooks/useCrudState";
@@ -81,7 +83,7 @@ function mergeFlatToBookingForm(flat) {
 }
 
 export function useBookingsPage() {
-  const flatInitial = getStoredReservas().map(flattenReserva);
+  const flatInitial = isApiConfigured ? [] : getStoredReservas().map(flattenReserva);
   const crud = useCrudState(flatInitial, {
     name: "Reserva",
     idKey: "id_reserva",
@@ -124,6 +126,20 @@ export function useBookingsPage() {
     dateTo: "",
     tour: "all",
   });
+  const [, setCatalogLoaded] = useState(false);
+  useEffect(() => {
+    if (!isApiConfigured) return;
+    let active = true;
+    Promise.all([bookingServices.fetchReservas(), refreshBookingOptions()])
+      .then(([bookings]) => {
+        if (active) {
+          crud.setItems(bookings.map(flattenReserva));
+          setCatalogLoaded(true);
+        }
+      })
+      .catch((error) => toast.error(error.message || "No se pudieron cargar las reservas"));
+    return () => { active = false; };
+  }, [crud.setItems]);
   const search = useSearchFilter(
     crud.items,
     (b) => [
@@ -153,44 +169,50 @@ export function useBookingsPage() {
     filters.dateTo !== "" ||
     search.searchTerm !== "";
 
-  const handleCreate = useCallback(() => {
+  const handleCreate = useCallback(async (submittedData = formData) => {
     let reservaPayload;
     let participantes = [];
-    if (formData && formData.reserva) {
-      reservaPayload = formData.reserva;
-      participantes = formData.participantes ?? [];
+    if (submittedData && submittedData.reserva) {
+      reservaPayload = submittedData.reserva;
+      participantes = submittedData.participantes ?? [];
     } else {
-      reservaPayload = formData;
+      reservaPayload = submittedData;
     }
     const pax =
       Number(reservaPayload.cantidad_adultos ?? 0) +
       Number(reservaPayload.cantidad_ninos ?? 0);
     const pu = Number(reservaPayload.precio_unitario ?? 0);
     const desc = Number(reservaPayload.descuento ?? 0);
-    const subtotal = Math.max(0, pax * pu - desc);
-    const created = crud.handleCreate(
-      flattenReserva({
+    const subtotal = Math.max(0, pax * pu);
+    const total = Math.max(0, subtotal - desc);
+    try {
+      const created = await bookingServices.createReserva({
         ...reservaPayload,
         subtotal,
-        total: subtotal,
-      })
-    );
-    dialogs.closeCreate();
-    setFormData(emptyBookingForm);
-    void participantes;
-    return created;
+        total,
+      }, participantes);
+      if (isApiConfigured) {
+        crud.setItems((await bookingServices.fetchReservas()).map(flattenReserva));
+        await refreshBookingOptions();
+        setCatalogLoaded(true);
+      } else crud.setItems((items) => [...items, flattenReserva(created)]);
+      dialogs.closeCreate();
+      setFormData(emptyBookingForm);
+      toast.success("Reserva creada exitosamente");
+      return created;
+    } catch (error) { toast.error(error.message || "No se pudo crear la reserva"); return null; }
   }, [crud, formData, dialogs]);
 
-  const handleEdit = useCallback(() => {
+  const handleEdit = useCallback(async (submittedData = formData) => {
     if (!dialogs.selectedItem) return;
     const id = dialogs.selectedItem.id_reserva ?? dialogs.selectedItem.id;
     let reservaPayload;
     let participantes = [];
-    if (formData && formData.reserva) {
-      reservaPayload = formData.reserva;
-      participantes = formData.participantes ?? [];
+    if (submittedData && submittedData.reserva) {
+      reservaPayload = submittedData.reserva;
+      participantes = submittedData.participantes ?? [];
     } else {
-      reservaPayload = formData;
+      reservaPayload = submittedData;
     }
     const current = dialogs.selectedItem;
     const pax =
@@ -198,28 +220,38 @@ export function useBookingsPage() {
       Number(reservaPayload.cantidad_ninos ?? current.cantidad_ninos ?? 0);
     const pu = Number(reservaPayload.precio_unitario ?? current.precio_unitario ?? 0);
     const desc = Number(reservaPayload.descuento ?? current.descuento ?? 0);
-    const subtotal = Math.max(0, pax * pu - desc);
-    const merged = {
-      ...current,
-      ...reservaPayload,
-      subtotal,
-      total: subtotal,
-      participantes,
-      status: reservaPayload.estado ?? reservaPayload.status ?? current.status,
-    };
-    crud.handleEdit(id, flattenReserva(merged));
-    dialogs.closeEdit();
+    const subtotal = Math.max(0, pax * pu);
+    const total = Math.max(0, subtotal - desc);
+    try {
+      await bookingServices.updateReserva(id, {
+        ...reservaPayload,
+        subtotal,
+        total,
+        participantes,
+      });
+      if (isApiConfigured) {
+        crud.setItems((await bookingServices.fetchReservas()).map(flattenReserva));
+        await refreshBookingOptions();
+      } else crud.setItems((items) => items.map((item) => (item.id_reserva === Number(id) ? flattenReserva({ ...current, ...reservaPayload, subtotal, total }) : item)));
+      dialogs.closeEdit();
+      toast.success("Reserva actualizada exitosamente");
+    } catch (error) { toast.error(error.message || "No se pudo actualizar la reserva"); }
   }, [crud, dialogs, formData]);
 
-  const handleDelete = useCallback(() => {
+  const handleDelete = useCallback(async () => {
     if (!dialogs.selectedItem) return;
     const id = dialogs.selectedItem.id_reserva ?? dialogs.selectedItem.id;
-    crud.handleDelete(id);
-    dialogs.closeDelete();
+    try {
+      await bookingServices.deleteReserva(id);
+      crud.setItems((items) => items.filter((item) => item.id_reserva !== Number(id)));
+      if (isApiConfigured) await refreshBookingOptions().catch(() => {});
+      dialogs.closeDelete();
+      toast.success("Reserva eliminada exitosamente");
+    } catch (error) { toast.error(error.message || "No se pudo eliminar la reserva"); }
   }, [crud, dialogs]);
 
   const handleToggleStatus = useCallback(
-    (booking) => {
+    async (booking) => {
       const current = booking.estado ?? booking.status ?? "PENDIENTE";
       let nuevoEstado;
       if (current === "PENDIENTE") nuevoEstado = "CONFIRMADA";
@@ -227,13 +259,17 @@ export function useBookingsPage() {
       else if (current === "COMPLETADA") nuevoEstado = "CANCELADA";
       else nuevoEstado = "PENDIENTE";
       const id = booking.id_reserva ?? booking.id;
-      const updates = { ...booking, estado: nuevoEstado, status: nuevoEstado };
+      const updates = { estado: nuevoEstado };
       if (nuevoEstado === "CANCELADA" && !updates.motivo_cancelacion) {
         updates.motivo_cancelacion = "Cancelación manual rápida";
         updates.fecha_cancelacion = new Date().toISOString().split("T")[0];
       }
-      crud.handleEdit(id, updates);
-      toast.success(`Reserva marcada como ${nuevoEstado}`);
+      try {
+        await bookingServices.updateReserva(id, updates);
+        if (isApiConfigured) crud.setItems((await bookingServices.fetchReservas()).map(flattenReserva));
+        else crud.setItems((items) => items.map((item) => item.id_reserva === Number(id) ? flattenReserva({ ...item, ...updates }) : item));
+        toast.success(`Reserva marcada como ${nuevoEstado}`);
+      } catch (error) { toast.error(error.message || "No se pudo actualizar la reserva"); }
     },
     [crud]
   );

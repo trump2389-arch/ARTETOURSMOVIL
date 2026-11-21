@@ -1,5 +1,7 @@
-import { supabase, isSupabaseConfigured, withMockDelay } from "@/shared/lib/supabase";
 import { api, isApiConfigured } from "@/shared/lib/api";
+
+const withMockDelay = (data, ms = 250) =>
+    new Promise((resolve) => setTimeout(() => resolve(data), ms));
 import { ESTADO_TOUR_OPTIONS, ESTADO_SALIDA_OPTIONS } from "@/shared/constants/dbEnums";
 
 const TOURS_STORAGE_KEY = "artetours_mock_tours";
@@ -193,7 +195,7 @@ function syncMockTours(nextTours) {
 }
 
 export function getStoredTours() {
-    if (typeof window === "undefined" || isSupabaseConfigured) {
+    if (typeof window === "undefined") {
         return [...mockTours];
     }
     try {
@@ -214,7 +216,7 @@ export function getStoredTours() {
 
 export function persistStoredTours(nextTours) {
     syncMockTours(nextTours);
-    if (typeof window === "undefined" || isSupabaseConfigured) {
+    if (typeof window === "undefined") {
         return;
     }
     window.localStorage.setItem(TOURS_STORAGE_KEY, JSON.stringify(nextTours));
@@ -318,6 +320,23 @@ export const emptyTourForm = {
     edad_maxima: null,
     latitud: "",
     longitud: "",
+    punto_encuentro_latitud: null,
+    punto_encuentro_longitud: null,
+    destino_latitud: null,
+    destino_longitud: null,
+    requiere_paradas: false,
+    paradas: [],
+    costos: [],
+    participantes_previstos: 10,
+    margen_ganancia_porcentaje: 30,
+    tipo_margen: "RECARGO",
+    modelo_precio: "CALCULADO",
+    precio_manual: null,
+    medio_transporte: "CAR",
+    distancia_total_metros: null,
+    tiempo_desplazamiento_minutos: null,
+    tiempo_permanencia_minutos: 0,
+    ruta_geometria: null,
     incluye: "",
     no_incluye: "",
     recomendaciones: "",
@@ -327,7 +346,6 @@ export const emptyTourForm = {
 export const emptyTourTypeForm = {
     nombre: "",
     descripcion: "",
-    color: "",
     activo: true,
 };
 
@@ -380,38 +398,18 @@ export function getTourReviewStats(tourId) {
 }
 
 export const tourServices = {
+    async fetchTourRouteSchema() {
+        if (isApiConfigured) return api.get("/tour-route-schema");
+        return { available: true };
+    },
+
     async fetchTours() {
         if (isApiConfigured) return api.get("/tours");
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("tours")
-                    .select("*")
-                    .order("nombre");
-                if (error) throw error;
-                return data ?? [];
-            } catch (err) {
-                console.error("Error fetching tours:", err);
-            }
-        }
         return withMockDelay([...mockTours], 400);
     },
 
     async createTour(payload) {
         if (isApiConfigured) return api.post("/tours", payload);
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("tours")
-                    .insert([payload])
-                    .select()
-                    .single();
-                if (error) throw error;
-                return data;
-            } catch (err) {
-                console.error("Error creating tour:", err);
-            }
-        }
         const nuevo = {
             ...payload,
             id_tour: Date.now(),
@@ -422,20 +420,6 @@ export const tourServices = {
 
     async updateTour(id_tour, payload) {
         if (isApiConfigured) return api.put(`/tours/${id_tour}`, payload);
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("tours")
-                    .update(payload)
-                    .eq("id_tour", id_tour)
-                    .select()
-                    .single();
-                if (error) throw error;
-                return data;
-            } catch (err) {
-                console.error("Error updating tour:", err);
-            }
-        }
         const idx = mockTours.findIndex((t) => t.id_tour === Number(id_tour));
         if (idx >= 0) {
             mockTours[idx] = { ...mockTours[idx], ...payload };
@@ -449,54 +433,18 @@ export const tourServices = {
             await api.delete(`/tours/${id_tour}`);
             return true;
         }
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { error } = await supabase
-                    .from("tours")
-                    .delete()
-                    .eq("id_tour", id_tour);
-                if (error) throw error;
-                return true;
-            } catch (err) {
-                console.error("Error deleting tour:", err);
-                return false;
-            }
-        }
         const idx = mockTours.findIndex((t) => t.id_tour === Number(id_tour));
         if (idx >= 0) mockTours.splice(idx, 1);
         return withMockDelay(true, 250);
     },
 
     async fetchCategoriasTour() {
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("categorias_tour")
-                    .select("*")
-                    .order("nombre");
-                if (error) throw error;
-                return data ?? [];
-            } catch (err) {
-                console.error("Error fetching categorias_tour:", err);
-            }
-        }
+        if (isApiConfigured) return api.get("/tour-categories");
         return withMockDelay([...mockCategoriasTour], 400);
     },
 
     async createCategoriaTour(payload) {
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("categorias_tour")
-                    .insert([payload])
-                    .select()
-                    .single();
-                if (error) throw error;
-                return data;
-            } catch (err) {
-                console.error("Error creating categoria:", err);
-            }
-        }
+        if (isApiConfigured) return api.post("/tour-categories", payload);
         const nuevo = {
             ...payload,
             id_categoria: Date.now(),
@@ -506,20 +454,7 @@ export const tourServices = {
     },
 
     async updateCategoriaTour(id_categoria, payload) {
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("categorias_tour")
-                    .update(payload)
-                    .eq("id_categoria", id_categoria)
-                    .select()
-                    .single();
-                if (error) throw error;
-                return data;
-            } catch (err) {
-                console.error("Error updating categoria:", err);
-            }
-        }
+        if (isApiConfigured) return api.put(`/tour-categories/${id_categoria}`, payload);
         const idx = mockCategoriasTour.findIndex(
             (c) => c.id_categoria === Number(id_categoria)
         );
@@ -531,18 +466,9 @@ export const tourServices = {
     },
 
     async deleteCategoriaTour(id_categoria) {
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { error } = await supabase
-                    .from("categorias_tour")
-                    .delete()
-                    .eq("id_categoria", id_categoria);
-                if (error) throw error;
-                return true;
-            } catch (err) {
-                console.error("Error deleting categoria:", err);
-                return false;
-            }
+        if (isApiConfigured) {
+            await api.delete(`/tour-categories/${id_categoria}`);
+            return true;
         }
         const idx = mockCategoriasTour.findIndex(
             (c) => c.id_categoria === Number(id_categoria)
@@ -552,35 +478,12 @@ export const tourServices = {
     },
 
     async fetchSalidasTour() {
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("salidas_tour")
-                    .select("*")
-                    .order("fecha_salida", { ascending: false });
-                if (error) throw error;
-                return data ?? [];
-            } catch (err) {
-                console.error("Error fetching salidas_tour:", err);
-            }
-        }
+        if (isApiConfigured) return api.get("/departures");
         return withMockDelay([...mockSalidasTour], 400);
     },
 
     async createSalidaTour(payload) {
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("salidas_tour")
-                    .insert([payload])
-                    .select()
-                    .single();
-                if (error) throw error;
-                return data;
-            } catch (err) {
-                console.error("Error creating salida:", err);
-            }
-        }
+        if (isApiConfigured) return api.post("/departures", payload);
         const nuevo = {
             ...payload,
             id_salida: Date.now(),
@@ -590,20 +493,7 @@ export const tourServices = {
     },
 
     async updateSalidaTour(id_salida, payload) {
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from("salidas_tour")
-                    .update(payload)
-                    .eq("id_salida", id_salida)
-                    .select()
-                    .single();
-                if (error) throw error;
-                return data;
-            } catch (err) {
-                console.error("Error updating salida:", err);
-            }
-        }
+        if (isApiConfigured) return api.put(`/departures/${id_salida}`, payload);
         const idx = mockSalidasTour.findIndex(
             (s) => s.id_salida === Number(id_salida)
         );
@@ -615,18 +505,9 @@ export const tourServices = {
     },
 
     async deleteSalidaTour(id_salida) {
-        if (isSupabaseConfigured && supabase) {
-            try {
-                const { error } = await supabase
-                    .from("salidas_tour")
-                    .delete()
-                    .eq("id_salida", id_salida);
-                if (error) throw error;
-                return true;
-            } catch (err) {
-                console.error("Error deleting salida:", err);
-                return false;
-            }
+        if (isApiConfigured) {
+            await api.delete(`/departures/${id_salida}`);
+            return true;
         }
         const idx = mockSalidasTour.findIndex(
             (s) => s.id_salida === Number(id_salida)
@@ -776,7 +657,7 @@ export const tourServices = {
     },
 
     exportCategoriasCSV(categorias) {
-        const headers = ["ID", "Nombre", "Descripcion", "Color", "Activo"];
+        const headers = ["ID", "Nombre", "Descripcion", "Activo"];
         const csv = [
             headers.join(","),
             ...categorias.map((c) =>
@@ -784,7 +665,6 @@ export const tourServices = {
                     c.id_categoria ?? c.id,
                     c.nombre ?? c.name,
                     `"${(c.descripcion ?? "").replace(/"/g, '""')}"`,
-                    c.color ?? "",
                     c.activo ? "Sí" : "No",
                 ].join(",")
             ),

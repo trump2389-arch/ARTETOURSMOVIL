@@ -1,5 +1,7 @@
-import { supabase, isSupabaseConfigured, withMockDelay } from "@/shared/lib/supabase";
 import { api, isApiConfigured } from "@/shared/lib/api";
+
+const withMockDelay = (data, ms = 250) =>
+  new Promise((resolve) => setTimeout(() => resolve(data), ms));
 import { ESTADO_RESERVA_OPTIONS, ESTADO_USUARIO_OPTIONS, NATIONALITY_OPTIONS as SHARED_NATIONALITY_OPTIONS } from "@/shared/constants/dbEnums";
 import { mockClientes } from "@/features/admin/clientes/clientServices";
 import { mockSalidasTour, mockTours } from "@/features/admin/tours/tourServices";
@@ -177,7 +179,7 @@ function syncMockReservas(nextReservas) {
 }
 
 export function getStoredReservas() {
-  if (typeof window === "undefined" || isSupabaseConfigured) {
+  if (typeof window === "undefined") {
     return [...mockReservas];
   }
   try {
@@ -198,7 +200,7 @@ export function getStoredReservas() {
 
 export function persistStoredReservas(nextReservas) {
   syncMockReservas(nextReservas);
-  if (typeof window === "undefined" || isSupabaseConfigured) {
+  if (typeof window === "undefined") {
     return;
   }
   window.localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(nextReservas));
@@ -288,6 +290,8 @@ export function buildSalidaOptions() {
       hora: s.hora_salida ?? "09:00",
       cuposDisponibles: s.cupos_disponibles ?? 0,
       precioUnitario: Number(precio ?? 0),
+      edad_minima: tour?.edad_minima ?? null,
+      edad_maxima: tour?.edad_maxima ?? null,
       id_guia: s.id_guia,
       guiaNombre: guia?.name ?? "",
     };
@@ -295,6 +299,50 @@ export function buildSalidaOptions() {
 }
 
 export const SALIDA_OPTIONS = buildSalidaOptions();
+
+export async function refreshBookingOptions() {
+  if (!isApiConfigured) return;
+  const [clients, departures, tours, guides] = await Promise.all([
+    api.get("/clients"),
+    api.get("/departures"),
+    api.get("/tours"),
+    api.get("/guides"),
+  ]);
+  const tourById = new Map(tours.map((tour) => [Number(tour.id_tour), tour]));
+  const guideById = new Map(guides.map((guide) => [Number(guide.id_guia), guide]));
+  TURISTA_OPTIONS.splice(0, TURISTA_OPTIONS.length, ...clients.map((client) => {
+    const nombre = client.nombre ?? client.firstName ?? client.usuarios?.nombre ?? "";
+    const apellido = client.apellido ?? client.lastName ?? client.usuarios?.apellido ?? "";
+    const label = [nombre, apellido].filter(Boolean).join(" ").trim() || client.name || `Cliente #${client.id_turista}`;
+    return {
+      value: client.id_turista,
+      label,
+      email: client.correo ?? client.email ?? client.usuarios?.correo ?? "",
+      phone: client.telefono ?? client.phone ?? client.usuarios?.telefono ?? "",
+    };
+  }));
+  SALIDA_OPTIONS.splice(0, SALIDA_OPTIONS.length, ...departures.map((departure) => {
+    const tour = tourById.get(Number(departure.id_tour));
+    const guide = guideById.get(Number(departure.id_guia));
+    const tourNombre = departure.tour_nombre || tour?.nombre || "Tour sin nombre";
+    const fecha = String(departure.fecha_salida ?? "").slice(0, 10);
+    const hora = String(departure.hora_salida ?? "").slice(0, 5);
+    const guiaNombre = departure.guia_nombre || [guide?.firstName ?? guide?.nombre, guide?.lastName ?? guide?.apellido].filter(Boolean).join(" ");
+    return {
+      value: departure.id_salida,
+      label: `${tourNombre} · ${fecha} · ${hora} · ${departure.cupos_disponibles} cupos disp.`,
+      tourNombre,
+      fecha,
+      hora,
+      cuposDisponibles: Number(departure.cupos_disponibles ?? 0),
+      precioUnitario: Number(departure.tour_precio_base ?? tour?.precio_base ?? 0),
+      edad_minima: tour?.edad_minima ?? null,
+      edad_maxima: tour?.edad_maxima ?? null,
+      id_guia: departure.id_guia,
+      guiaNombre,
+    };
+  }));
+}
 
 export const bookingServices = {
   async fetchReservas() {
@@ -304,92 +352,33 @@ export const bookingServices = {
         const user = booking.turistas?.usuarios ?? {};
         const salida = booking.salidas_tour ?? {};
         const tour = salida.tours ?? {};
+        const guide = salida.guias?.usuarios ?? {};
+        const nestedTuristaNombre = [user.nombre, user.apellido].filter(Boolean).join(" ");
+        const nestedGuiaNombre = [guide.nombre, guide.apellido].filter(Boolean).join(" ");
         return {
           ...booking,
-          turista_nombre: [user.nombre, user.apellido].filter(Boolean).join(" "),
-          turista_correo: user.correo ?? "",
-          turista_telefono: user.telefono ?? "",
-          salida_tour_nombre: tour.nombre ?? "",
-          salida_fecha: salida.fecha_salida ?? "",
-          salida_hora: salida.hora_salida ?? "",
-          salida_cupos_disponibles: salida.cupos_disponibles ?? 0,
-          guia_nombre: "",
+          fecha_reserva: String(booking.fecha_reserva ?? "").slice(0, 10),
+          turista_nombre: booking.turista_nombre || nestedTuristaNombre || "Cliente",
+          turista_correo: booking.turista_correo || user.correo || "",
+          turista_telefono: booking.turista_telefono || user.telefono || "",
+          salida_tour_nombre: booking.salida_tour_nombre || tour.nombre || "",
+          salida_fecha: String(booking.salida_fecha || salida.fecha_salida || "").slice(0, 10),
+          salida_hora: String(booking.salida_hora || salida.hora_salida || "").slice(0, 5),
+          salida_cupos_disponibles: Number(booking.salida_cupos_disponibles ?? salida.cupos_disponibles ?? 0),
+          guia_nombre: booking.guia_nombre || nestedGuiaNombre || "Sin asignar",
+          participantes: Array.isArray(booking.participantes)
+            ? booking.participantes
+            : (booking.reserva_participantes ?? []),
         };
       });
-    }
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { data, error } = await supabase
-          .from("reservas")
-          .select(
-            `
-            id_reserva,
-            id_turista,
-            id_salida,
-            codigo_reserva,
-            fecha_reserva,
-            fecha_cancelacion,
-            cantidad_adultos,
-            cantidad_ninos,
-            precio_unitario,
-            descuento,
-            subtotal,
-            total,
-            estado,
-            motivo_cancelacion,
-            observaciones,
-            turistas:turistas!reservas_id_turista_fkey (
-              id_usuario,
-              tipo_documento,
-              numero_documento,
-              usuarios:usuarios!turistas_id_usuario_fkey (
-                nombre, apellido, correo, telefono
-              )
-            ),
-            salidas_tour:salidas_tour!reservas_id_salida_fkey (
-              id_salida, id_tour, id_guia,
-              fecha_salida, hora_salida, cupos_disponibles,
-              tours:tours!salidas_tour_id_tour_fkey (nombre, precio_base)
-            )
-          `
-          )
-          .order("fecha_reserva", { ascending: false });
-        if (error) throw error;
-        return (data ?? []).map((r) => {
-          const u = r.turistas?.usuarios ?? {};
-          const s = r.salidas_tour ?? {};
-          const t = s.tours ?? {};
-          return {
-            ...r,
-            turista_nombre: [u.nombre, u.apellido].filter(Boolean).join(" "),
-            turista_correo: u.correo ?? "",
-            turista_telefono: u.telefono ?? "",
-            salida_tour_nombre: t.nombre ?? "",
-            salida_fecha: s.fecha_salida ?? "",
-            salida_hora: s.hora_salida ?? "",
-            salida_cupos_disponibles: s.cupos_disponibles ?? 0,
-            guia_nombre: "",
-          };
-        });
-      } catch (err) {
-        console.error("Error fetching reservas:", err);
-      }
     }
     return withMockDelay([...mockReservas], 400);
   },
 
   async fetchParticipantes(id_reserva) {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { data, error } = await supabase
-          .from("reserva_participantes")
-          .select("*")
-          .eq("id_reserva", id_reserva);
-        if (error) throw error;
-        return data ?? [];
-      } catch (err) {
-        console.error("Error fetching participantes:", err);
-      }
+    if (isApiConfigured) {
+      const booking = await api.get(`/bookings/${id_reserva}`);
+      return booking.participantes ?? booking.reserva_participantes ?? [];
     }
     return withMockDelay(
       mockReservaParticipantes.filter((p) => p.id_reserva === Number(id_reserva)),
@@ -398,31 +387,14 @@ export const bookingServices = {
   },
 
   async createReserva(payload, participantes = []) {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { data: reserva, error: rErr } = await supabase
-          .from("reservas")
-          .insert([payload])
-          .select()
-          .single();
-        if (rErr) throw rErr;
-        if (participantes && participantes.length > 0) {
-          const rows = participantes.map((p) => ({ ...p, id_reserva: reserva.id_reserva }));
-          const { error: pErr } = await supabase.from("reserva_participantes").insert(rows);
-          if (pErr) throw pErr;
-        }
-        return reserva;
-      } catch (err) {
-        console.error("Error creating reserva:", err);
-      }
-    }
+    if (isApiConfigured) return api.post("/bookings", { ...payload, participantes });
     const nextId = mockReservas.length > 0 ? Math.max(...mockReservas.map((r) => r.id_reserva)) + 1 : 1001;
     const salida = SALIDA_OPTIONS.find((s) => Number(s.value) === Number(payload.id_salida));
     const turista = TURISTA_OPTIONS.find((t) => Number(t.value) === Number(payload.id_turista));
     const subtotal =
       (Number(payload.cantidad_adultos ?? 0) + Number(payload.cantidad_ninos ?? 0)) *
-        Number(payload.precio_unitario ?? 0) -
-      Number(payload.descuento ?? 0);
+        Number(payload.precio_unitario ?? 0);
+    const total = Math.max(0, subtotal - Number(payload.descuento ?? 0));
     const nuevo = {
       id_reserva: nextId,
       codigo_reserva: generarCodigoReserva(),
@@ -430,7 +402,7 @@ export const bookingServices = {
       fecha_cancelacion: payload.estado === "CANCELADA" ? new Date().toISOString().split("T")[0] : null,
       ...payload,
       subtotal: subtotal > 0 ? subtotal : 0,
-      total: subtotal > 0 ? subtotal : 0,
+      total,
       turista_nombre: turista?.label ?? "Turista",
       turista_correo: turista?.email ?? "",
       turista_telefono: turista?.phone ?? "",
@@ -465,21 +437,10 @@ export const bookingServices = {
   },
 
   async updateReserva(id_reserva, payload) {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const updatePayload = { ...payload };
-        if (updatePayload.estado === "CANCELADA" && !updatePayload.fecha_cancelacion) {
-          updatePayload.fecha_cancelacion = new Date().toISOString().split("T")[0];
-        }
-        const { error } = await supabase
-          .from("reservas")
-          .update(updatePayload)
-          .eq("id_reserva", id_reserva);
-        if (error) throw error;
-        return true;
-      } catch (err) {
-        console.error("Error updating reserva:", err);
-      }
+    if (isApiConfigured) {
+      const { participantes, ...booking } = payload;
+      await api.put(`/bookings/${id_reserva}`, { ...booking, ...(participantes ? { participantes } : {}) });
+      return true;
     }
     const idx = mockReservas.findIndex((r) => r.id_reserva === Number(id_reserva));
     if (idx >= 0) {
@@ -487,13 +448,13 @@ export const bookingServices = {
       const subtotal =
         (Number(payload.cantidad_adultos ?? current.cantidad_adultos) +
           Number(payload.cantidad_ninos ?? current.cantidad_ninos)) *
-          Number(payload.precio_unitario ?? current.precio_unitario) -
-        Number(payload.descuento ?? current.descuento);
+          Number(payload.precio_unitario ?? current.precio_unitario);
+      const total = Math.max(0, subtotal - Number(payload.descuento ?? current.descuento ?? 0));
       const merged = {
         ...current,
         ...payload,
         subtotal: subtotal > 0 ? subtotal : 0,
-        total: subtotal > 0 ? subtotal : 0,
+        total,
       };
       if (merged.estado === "CANCELADA" && !merged.fecha_cancelacion) {
         merged.fecha_cancelacion = new Date().toISOString().split("T")[0];
@@ -527,16 +488,9 @@ export const bookingServices = {
   },
 
   async deleteReserva(id_reserva) {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        await supabase.from("reserva_participantes").delete().eq("id_reserva", id_reserva);
-        const { error } = await supabase.from("reservas").delete().eq("id_reserva", id_reserva);
-        if (error) throw error;
-        return true;
-      } catch (err) {
-        console.error("Error deleting reserva:", err);
-        return false;
-      }
+    if (isApiConfigured) {
+      await api.delete(`/bookings/${id_reserva}`);
+      return true;
     }
     const idx = mockReservas.findIndex((r) => r.id_reserva === Number(id_reserva));
     if (idx >= 0) {

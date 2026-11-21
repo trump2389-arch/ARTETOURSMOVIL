@@ -1,4 +1,4 @@
-import { Eye, Pencil, Trash2, Power } from "lucide-react";
+import { Eye, Pencil, Trash2, Power, ShieldCheck } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/components/ui/table";
 
@@ -6,7 +6,8 @@ import { StatusBadge, roleActivoMap, userStatusMap } from "@/features/admin/comp
 import { EmptyState } from "@/features/admin/components/EmptyState";
 import { Badge } from "@/shared/components/ui/badge";
 import { userServices } from "../userServices";
-export function RolesTableFull({ items, onDetail, onEdit, onDelete, onToggleStatus, sortField, onSort, getSortIcon, totalItems, }) {
+const PROTECTED_ROLE_NAMES = new Set(["ADMINISTRADOR", "GUIA", "TURISTA"]);
+export function RolesTableFull({ items, onDetail, onEdit, onDelete, onToggleStatus, onPermissions, sortField, onSort, getSortIcon, totalItems, }) {
     const SortableHeader = ({ field, children }) => (<TableHead onClick={() => onSort(field)} className="cursor-pointer select-none">
         <div className="flex items-center">
             {children}
@@ -28,6 +29,9 @@ export function RolesTableFull({ items, onDetail, onEdit, onDelete, onToggleStat
       <TableBody>
         {items.length === 0 ? (<EmptyState message="No se encontraron roles" colSpan={7}/>) : (items.map((role) => {
             const activo = typeof role.activo === "boolean" ? role.activo : role.status === "active";
+            const roleName = String(role.nombre ?? role.name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+            const assignedUsers = Number(role.usuarios_asignados ?? role.usersCount ?? 0);
+            const canDelete = !PROTECTED_ROLE_NAMES.has(roleName) && assignedUsers === 0;
             const permKeys = userServices.getPermissionKeysByIds(role.permisosIds ?? role.permisos_ids ?? []);
             return (<TableRow key={role.id}>
               <TableCell>{role.id}</TableCell>
@@ -38,9 +42,20 @@ export function RolesTableFull({ items, onDetail, onEdit, onDelete, onToggleStat
                 {role.descripcion}
               </TableCell>
               <TableCell>
-                <Badge variant={permKeys.length >= 10 ? "default" : "secondary"}>
-                  {permKeys.length} permisos
-                </Badge>
+                <div className="flex flex-col items-start gap-2">
+                  <Badge variant={permKeys.length >= 10 ? "default" : "secondary"}>
+                    {permKeys.length} permisos
+                  </Badge>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onPermissions(role)}
+                    aria-label={`Configurar permisos para ${role.nombre}`}
+                  >
+                    <ShieldCheck className="h-4 w-4"/>
+                    Configurar
+                  </Button>
+                </div>
               </TableCell>
               <TableCell>
                 <div className="flex items-center gap-2">
@@ -66,9 +81,11 @@ export function RolesTableFull({ items, onDetail, onEdit, onDelete, onToggleStat
                   <Button variant="ghost" size="sm" onClick={() => onToggleStatus(role)} style={{ color: "#1b5e20" }} title={activo ? "Desactivar" : "Activar"}>
                     <Power className="h-4 w-4"/>
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => onDelete(role)} style={{ color: "#c62828" }} title="Eliminar">
-                    <Trash2 className="h-4 w-4"/>
-                  </Button>
+                  {canDelete && (
+                    <Button variant="ghost" size="sm" onClick={() => onDelete(role)} style={{ color: "#c62828" }} title="Eliminar" aria-label={`Eliminar rol ${role.nombre}`}>
+                      <Trash2 className="h-4 w-4"/>
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>);

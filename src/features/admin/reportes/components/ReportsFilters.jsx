@@ -164,7 +164,7 @@ export function ReportsFilters({
     );
 }
 
-export function MonthlyChart({}) {
+export function MonthlyChart({ data = MONTHLY_DATA }) {
     return (<Card className="lg:col-span-2">
       <CardHeader>
         <CardTitle>Ingresos vs Reservas (Mensual)</CardTitle>
@@ -172,7 +172,7 @@ export function MonthlyChart({}) {
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={300}>
-          <LineChart data={MONTHLY_DATA}>
+          <LineChart data={data}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-border"/>
             <XAxis dataKey="month" className="text-xs"/>
             <YAxis className="text-xs"/>
@@ -185,7 +185,7 @@ export function MonthlyChart({}) {
       </CardContent>
     </Card>);
 }
-export function ToursChart() {
+export function ToursChart({ data = TOURS_PERFORMANCE }) {
     return (<Card>
       <CardHeader>
         <CardTitle>Top Tours</CardTitle>
@@ -193,7 +193,7 @@ export function ToursChart() {
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={TOURS_PERFORMANCE}>
+          <BarChart data={data}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-border"/>
             <XAxis dataKey="tour" className="text-xs"/>
             <YAxis className="text-xs"/>
@@ -205,7 +205,7 @@ export function ToursChart() {
       </CardContent>
     </Card>);
 }
-export function GuidesChart() {
+export function GuidesChart({ data = GUIDES_PERFORMANCE }) {
     return (<Card>
       <CardHeader>
         <CardTitle>Desempeño de Guías</CardTitle>
@@ -213,7 +213,7 @@ export function GuidesChart() {
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={GUIDES_PERFORMANCE} layout="vertical">
+          <BarChart data={data} layout="vertical">
             <CartesianGrid strokeDasharray="3 3" className="stroke-border"/>
             <XAxis type="number" className="text-xs"/>
             <YAxis dataKey="guia" type="category" width={120} className="text-xs"/>

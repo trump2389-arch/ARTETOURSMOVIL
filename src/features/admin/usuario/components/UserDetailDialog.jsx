@@ -61,7 +61,11 @@ export function UserDetailDialog({ open, onOpenChange, user, }) {
             <Input disabled value={user.cargo ?? "N/A"}/>
           </div>
           <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Departamento</Label>
+            <Label className="text-xs text-muted-foreground">Cédula</Label>
+            <Input disabled value={user.cedula || "N/A"}/>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs text-muted-foreground">Área de trabajo</Label>
             <Input disabled value={user.departamento ?? user.department ?? "N/A"}/>
           </div>
           <div className="space-y-1 col-span-2">

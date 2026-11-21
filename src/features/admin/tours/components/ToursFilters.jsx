@@ -11,18 +11,11 @@ import { Button } from "@/shared/components/ui/button";
 import { X } from "lucide-react";
 import { TOUR_STATUS_OPTIONS, mockCategoriasTour } from "../tourServices";
 
-const CATEGORIA_FILTER_OPTIONS = [
-    { value: "all", label: "Todas las categorías" },
-    ...(Array.isArray(mockCategoriasTour)
-        ? mockCategoriasTour.map((c) => ({
-              value: String(c.id_categoria ?? c.id),
-              label: c.nombre,
-          }))
-        : []),
-];
-
 export function ToursFilters({ filters, setFilters, onClear }) {
-    const allCategorias = CATEGORIA_FILTER_OPTIONS;
+    const allCategorias = [
+        { value: "all", label: "Todas las categorías" },
+        ...mockCategoriasTour.map((category) => ({ value: String(category.id_categoria ?? category.id), label: category.nombre })),
+    ];
     const allStatuses = TOUR_STATUS_OPTIONS;
 
     return (

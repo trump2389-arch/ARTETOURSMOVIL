@@ -1,5 +1,6 @@
 import { TrendingUp, Calendar, DollarSign, UserCheck } from "lucide-react";
 import { toast } from "sonner";
+import { api, isApiConfigured } from "@/shared/lib/api";
 export const MONTHLY_DATA = [
     { month: "Ene", ventas: 4000000, reservas: 42 },
     { month: "Feb", ventas: 3200000, reservas: 38 },
@@ -28,6 +29,58 @@ export const REPORT_TYPES = [
     { value: "guias", label: "Guías" },
     { value: "clientes", label: "Clientes" },
 ];
+const emptyReportData = () => ({ monthly: [], tours: [], guides: [], kpis: null });
+
+export async function fetchReportData(dateStart, dateEnd) {
+    if (!isApiConfigured) return { monthly: MONTHLY_DATA, tours: TOURS_PERFORMANCE, guides: GUIDES_PERFORMANCE, kpis: null };
+    const query = new URLSearchParams();
+    if (dateStart) query.set("from", dateStart);
+    if (dateEnd) query.set("to", dateEnd);
+    const [kpis, sales, topTours, departures, guides] = await Promise.all([
+        api.get("/reports/kpis"),
+        api.get(`/reports/sales${query.size ? `?${query}` : ""}`),
+        api.get("/reports/top-tours"),
+        api.get("/departures"),
+        api.get("/guides"),
+    ]);
+    const monthlyMap = new Map();
+    sales.forEach((sale) => {
+        const date = new Date(sale.fecha_venta);
+        if (Number.isNaN(date.getTime())) return;
+        const key = `${date.getFullYear()}-${date.getMonth()}`;
+        const month = date.toLocaleDateString("es-CO", { month: "short", year: "numeric" });
+        const current = monthlyMap.get(key) ?? { month, ventas: 0, reservas: 0 };
+        current.ventas += Number(sale.total ?? 0);
+        current.reservas += 1;
+        monthlyMap.set(key, current);
+    });
+    const toursMap = new Map();
+    topTours.forEach((booking) => {
+        const tourNombre = booking.tour_nombre || booking.salidas_tour?.tours?.nombre;
+        const id = booking.id_tour ?? booking.salidas_tour?.id_tour ?? tourNombre;
+        if (!tourNombre || id == null) return;
+        const current = toursMap.get(id) ?? { tour: tourNombre, reservas: 0, ingresos: 0 };
+        current.reservas += 1;
+        current.ingresos += Number(booking.total ?? 0);
+        toursMap.set(id, current);
+    });
+    const guideCounts = new Map();
+    departures.forEach((departure) => {
+        if (departure.id_guia == null) return;
+        guideCounts.set(departure.id_guia, (guideCounts.get(departure.id_guia) ?? 0) + 1);
+    });
+    const guideRows = guides.map((guide) => ({
+        guia: `${guide.firstName ?? ""} ${guide.lastName ?? ""}`.trim(),
+        tours: guideCounts.get(guide.id_guia) ?? 0,
+        rating: Number(guide.rating ?? 0),
+    }));
+    return {
+        monthly: [...monthlyMap.values()].sort((a, b) => a.month.localeCompare(b.month, "es")),
+        tours: [...toursMap.values()].sort((a, b) => b.reservas - a.reservas),
+        guides: guideRows.sort((a, b) => b.tours - a.tours),
+        kpis,
+    };
+}
 export function exportReportsCSV(data, filename = "reporte", headers) {
     let csvContent = "";
     if (headers && headers.length > 0) {
@@ -56,11 +109,13 @@ export function exportPDF(reportType) {
     toast.success(`Generando PDF de ${reportType}...`);
 }
 export const reportServices = {
-    computeSummary() {
-        const totalRevenue = MONTHLY_DATA.reduce((s, m) => s + m.ventas, 0);
-        const totalBookings = MONTHLY_DATA.reduce((s, m) => s + m.reservas, 0);
-        const guides = GUIDES_PERFORMANCE.length;
-        const avgRating = GUIDES_PERFORMANCE.reduce((s, g) => s + g.rating, 0) / GUIDES_PERFORMANCE.length;
+    computeSummary(data = emptyReportData()) {
+        const monthly = data.monthly ?? [];
+        const guidesRows = data.guides ?? [];
+        const totalRevenue = Number(data.kpis?.ingresos ?? monthly.reduce((s, m) => s + Number(m.ventas ?? 0), 0));
+        const totalBookings = Number(data.kpis?.reservas ?? monthly.reduce((s, m) => s + Number(m.reservas ?? 0), 0));
+        const guides = data.kpis?.guias ?? guidesRows.length;
+        const avgRating = guidesRows.length ? guidesRows.reduce((s, g) => s + Number(g.rating ?? 0), 0) / guidesRows.length : 0;
         return {
             totalRevenue: `$${totalRevenue.toLocaleString()}`,
             totalBookings,
@@ -74,28 +129,28 @@ export const reportServices = {
             ],
         };
     },
-    exportByType(reportType, dateStart, dateEnd) {
+    exportByType(reportType, dateStart, dateEnd, reportData = emptyReportData()) {
         let data = [];
         let filename = `reporte-${reportType}`;
         let headers = [];
         switch (reportType) {
             case "ventas":
-                data = MONTHLY_DATA.map((m) => ({ ...m, ventasFormateado: `$${m.ventas.toLocaleString()}` }));
+                data = (reportData.monthly ?? MONTHLY_DATA).map((m) => ({ ...m, ventasFormateado: `$${m.ventas.toLocaleString()}` }));
                 headers = ["Mes", "Ventas", "Reservas", "Ventas Formateado"];
                 filename = `ventas-${dateStart || "inicio"}-${dateEnd || "fin"}`;
                 break;
             case "tours":
-                data = TOURS_PERFORMANCE.map((t) => ({ ...t, ingresosFormateado: `$${t.ingresos.toLocaleString()}` }));
+                data = (reportData.tours ?? TOURS_PERFORMANCE).map((t) => ({ ...t, ingresosFormateado: `$${t.ingresos.toLocaleString()}` }));
                 headers = ["Tour", "Reservas", "Ingresos", "Ingresos Formateado"];
                 filename = `rendimiento-tours-${dateStart || "inicio"}-${dateEnd || "fin"}`;
                 break;
             case "guias":
-                data = GUIDES_PERFORMANCE;
+                data = reportData.guides ?? GUIDES_PERFORMANCE;
                 headers = ["Guía", "Tours", "Rating"];
                 filename = `rendimiento-guias-${dateStart || "inicio"}-${dateEnd || "fin"}`;
                 break;
             case "clientes":
-                data = MONTHLY_DATA.map((m) => ({ mes: m.month, clientesAtendidos: Math.round(m.reservas * 2.3) }));
+                data = (reportData.monthly ?? MONTHLY_DATA).map((m) => ({ mes: m.month, clientesAtendidos: m.reservas ?? 0 }));
                 headers = ["Mes", "Clientes Atendidos"];
                 filename = `clientes-${dateStart || "inicio"}-${dateEnd || "fin"}`;
                 break;

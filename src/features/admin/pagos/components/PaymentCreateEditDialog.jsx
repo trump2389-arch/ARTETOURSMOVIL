@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -18,6 +18,7 @@ import {
     FormMessage,
 } from "@/shared/components/ui/form";
 import { Input } from "@/shared/components/ui/input";
+import { CurrencyInput } from "@/shared/components/PhoneInput";
 import { Textarea } from "@/shared/components/ui/textarea";
 import {
     Select,
@@ -29,27 +30,15 @@ import {
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
 import { toast } from "sonner";
+import { api, isApiConfigured } from "@/shared/lib/api";
 import {
     mockVentas,
     metodosPagoCatalogo,
     abonoServices,
     mockReservasParaVentas,
+    ventaAbonoOptions,
 } from "../paymentServices";
 import { abonoSchema } from "../validations/salesValidation";
-
-const METODO_PAGO_SELECT = metodosPagoCatalogo.map((m) => ({
-    value: String(m.id_metodo_pago),
-    label: m.nombre,
-}));
-
-const VENTA_SELECT = mockVentas.map((v) => {
-    const reserva = mockReservasParaVentas.find((r) => r.id_reserva === v.id_reserva) ?? null;
-    return {
-        value: String(v.id_venta),
-        label: `${v.numero_venta} · ${reserva?.cliente_nombre ?? "S/N"} · $${(v.total ?? 0).toLocaleString()}`,
-        total: v.total ?? 0,
-    };
-});
 
 export function PaymentCreateEditDialog({
     open,
@@ -59,7 +48,12 @@ export function PaymentCreateEditDialog({
     onSubmit,
     isEdit = false,
 }) {
-    const hasContextoSaleId = !!formData.id_venta;
+    const hasContextoSaleId = isEdit && !!formData.id_venta;
+    const [receiptFile, setReceiptFile] = useState(null);
+    const [receiptPreview, setReceiptPreview] = useState("");
+    const [savedReceiptPreview, setSavedReceiptPreview] = useState("");
+    const [isSaving, setIsSaving] = useState(false);
+    const submittingRef = useRef(false);
 
     const form = useForm({
         resolver: zodResolver(abonoSchema),
@@ -77,6 +71,10 @@ export function PaymentCreateEditDialog({
 
     useEffect(() => {
         if (open) {
+            submittingRef.current = false;
+            setIsSaving(false);
+            setReceiptFile(null);
+            setSavedReceiptPreview("");
             form.reset({
                 id_venta: formData.id_venta ?? null,
                 fecha_abono: formData.fecha_abono ?? new Date().toISOString().split("T")[0],
@@ -87,15 +85,33 @@ export function PaymentCreateEditDialog({
                 observaciones: formData.observaciones ?? "",
             });
         }
-    }, [open, formData, form]);
+        // Solo reiniciar al abrir el diálogo para evitar que setFormData reinicie isSubmitting a mitad del guardado
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
 
     const idVentaSeleccionada = form.watch("id_venta");
     const montoIngresado = form.watch("monto");
+    const comprobanteUrl = form.watch("comprobante_url");
+
+    useEffect(() => {
+        if (!receiptFile) {
+            setReceiptPreview("");
+            return undefined;
+        }
+        const previewUrl = URL.createObjectURL(receiptFile);
+        setReceiptPreview(previewUrl);
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [receiptFile]);
+
+    useEffect(() => {
+        if (!savedReceiptPreview.startsWith("blob:")) return undefined;
+        return () => URL.revokeObjectURL(savedReceiptPreview);
+    }, [savedReceiptPreview]);
 
     const { saldoPendiente, ventaSeleccionada, sumaAbonos } = useMemo(() => {
         if (!idVentaSeleccionada) return { saldoPendiente: null, ventaSeleccionada: null, sumaAbonos: 0 };
         const idNum = Number(idVentaSeleccionada);
-        const venta = mockVentas.find((v) => v.id_venta === idNum) ?? null;
+        const venta = mockVentas.find((v) => Number(v.id_venta) === idNum) ?? null;
         if (!venta) return { saldoPendiente: null, ventaSeleccionada: null, sumaAbonos: 0 };
         const suma = abonoServices.getSumaAbonos(idNum);
         const montoActual = isEdit && formData.monto ? Number(formData.monto) : 0;
@@ -104,14 +120,28 @@ export function PaymentCreateEditDialog({
         return { saldoPendiente: saldo, ventaSeleccionada: venta, sumaAbonos: suma };
     }, [idVentaSeleccionada, isEdit, formData.monto]);
 
-    const handleInternalSubmit = (validatedData) => {
+    const handleViewSavedReceipt = async () => {
+        try {
+            if (/^https?:\/\//i.test(comprobanteUrl)) {
+                setSavedReceiptPreview(comprobanteUrl);
+                return;
+            }
+            const image = await api.getBlob(comprobanteUrl);
+            setSavedReceiptPreview(URL.createObjectURL(image));
+        } catch (error) {
+            toast.error(error.message || "No se pudo cargar el comprobante guardado.");
+        }
+    };
+
+    const handleInternalSubmit = async (validatedData) => {
+        if (submittingRef.current || isSaving) return;
         const monto = Number(validatedData.monto ?? 0);
 
         if (saldoPendiente !== null && monto > saldoPendiente) {
-            toast.error(`El monto $${monto.toLocaleString()} supera el saldo pendiente de $${saldoPendiente.toLocaleString()}.`);
+            toast.error(`El monto $${monto.toLocaleString("es-CO")} supera el saldo pendiente de $${saldoPendiente.toLocaleString("es-CO")}.`);
             form.setError("monto", {
                 type: "manual",
-                message: `Supera el saldo pendiente ($${saldoPendiente.toLocaleString()})`,
+                message: `Supera el saldo pendiente ($${saldoPendiente.toLocaleString("es-CO")})`,
             });
             return;
         }
@@ -125,8 +155,14 @@ export function PaymentCreateEditDialog({
         if (isEdit && formData.id_abono) {
             payload.id_abono = formData.id_abono;
         }
-        setFormData({ ...formData, ...payload });
-        onSubmit(payload);
+        submittingRef.current = true;
+        setIsSaving(true);
+        try {
+            await onSubmit(payload, receiptFile);
+        } finally {
+            submittingRef.current = false;
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -163,7 +199,7 @@ export function PaymentCreateEditDialog({
                                                 </SelectTrigger>
                                             </FormControl>
                                             <SelectContent>
-                                                {VENTA_SELECT.map((opt) => (
+                                                {ventaAbonoOptions.map((opt) => (
                                                     <SelectItem key={opt.value} value={opt.value}>
                                                         {opt.label}
                                                     </SelectItem>
@@ -234,7 +270,7 @@ export function PaymentCreateEditDialog({
                                                 </SelectTrigger>
                                             </FormControl>
                                             <SelectContent>
-                                                {METODO_PAGO_SELECT.map((opt) => (
+                                                {metodosPagoCatalogo.map((method) => ({ value: String(method.id_metodo_pago), label: method.nombre })).map((opt) => (
                                                     <SelectItem key={opt.value} value={opt.value}>
                                                         {opt.label}
                                                     </SelectItem>
@@ -251,18 +287,19 @@ export function PaymentCreateEditDialog({
                                 name="monto"
                                 render={({ field }) => (
                                     <FormItem className="col-span-2">
-                                        <FormLabel>Monto ($) *</FormLabel>
+                                        <FormLabel>Monto ($ COP) *</FormLabel>
                                         <FormControl>
-                                            <Input
-                                                type="number"
-                                                {...field}
-                                                onChange={(e) => field.onChange(Number(e.target.value))}
-                                                placeholder="0"
+                                            <CurrencyInput
+                                                value={field.value}
+                                                onChange={field.onChange}
+                                                onBlur={field.onBlur}
+                                                name={field.name}
+                                                placeholder="$ 0"
                                             />
                                         </FormControl>
                                         {saldoPendiente !== null && montoIngresado > saldoPendiente && (
                                             <p className="text-xs text-destructive">
-                                                ⚠ Supera saldo pendiente ($${saldoPendiente.toLocaleString()})
+                                                ⚠ Supera saldo pendiente (${saldoPendiente.toLocaleString("es-CO")})
                                             </p>
                                         )}
                                         <FormMessage />
@@ -293,14 +330,70 @@ export function PaymentCreateEditDialog({
                                 name="comprobante_url"
                                 render={({ field }) => (
                                     <FormItem className="col-span-2">
-                                        <FormLabel>Comprobante (URL)</FormLabel>
+                                        <FormLabel>Foto del comprobante (opcional)</FormLabel>
                                         <FormControl>
                                             <Input
-                                                {...field}
-                                                value={field.value ?? ""}
-                                                placeholder="https://..."
+                                                type="file"
+                                                accept="image/jpeg,image/png,image/webp"
+                                                disabled={!isApiConfigured}
+                                                onChange={(event) => {
+                                                    const file = event.target.files?.[0] ?? null;
+                                                    if (!file) return;
+                                                    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                                                        toast.error("Selecciona una imagen JPG, PNG o WEBP.");
+                                                        event.target.value = "";
+                                                        return;
+                                                    }
+                                                    if (file.size > 5 * 1024 * 1024) {
+                                                        toast.error("La imagen no puede superar 5 MB.");
+                                                        event.target.value = "";
+                                                        return;
+                                                    }
+                                                    setReceiptFile(file);
+                                                    setSavedReceiptPreview("");
+                                                }}
                                             />
                                         </FormControl>
+                                        <Input
+                                            type="url"
+                                            value={field.value ?? ""}
+                                            onChange={field.onChange}
+                                            placeholder="O pega un enlace al comprobante"
+                                        />
+                                        <p className="text-xs text-muted-foreground">
+                                            {isApiConfigured
+                                                ? "JPG, PNG o WEBP; máximo 5 MB."
+                                                : "Conecta la API para poder guardar fotos de comprobantes."}
+                                        </p>
+                                        {receiptPreview && (
+                                            <img
+                                                src={receiptPreview}
+                                                alt="Vista previa del nuevo comprobante"
+                                                className="mt-2 max-h-48 rounded-md border object-contain"
+                                            />
+                                        )}
+                                        {comprobanteUrl && /^https?:\/\//i.test(comprobanteUrl) && !receiptFile && (
+                                            <a
+                                                href={comprobanteUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="text-sm text-primary underline"
+                                            >
+                                                Abrir comprobante actual
+                                            </a>
+                                        )}
+                                        {comprobanteUrl && !/^https?:\/\//i.test(comprobanteUrl) && !receiptFile && (
+                                            <Button type="button" variant="link" className="h-auto p-0" onClick={handleViewSavedReceipt}>
+                                                Ver comprobante guardado
+                                            </Button>
+                                        )}
+                                        {savedReceiptPreview && (
+                                            <img
+                                                src={savedReceiptPreview}
+                                                alt="Comprobante guardado"
+                                                className="mt-2 max-h-48 rounded-md border object-contain"
+                                            />
+                                        )}
                                         <FormMessage />
                                     </FormItem>
                                 )}
@@ -326,11 +419,11 @@ export function PaymentCreateEditDialog({
                             />
                         </div>
                         <DialogFooter>
-                            <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
+                            <Button variant="outline" type="button" disabled={isSaving} onClick={() => onOpenChange(false)}>
                                 Cancelar
                             </Button>
-                            <Button type="submit">
-                                {isEdit ? "Guardar Cambios" : "Crear Abono"}
+                            <Button type="submit" disabled={isSaving || form.formState.isSubmitting}>
+                                {isSaving || form.formState.isSubmitting ? "Guardando..." : isEdit ? "Guardar Cambios" : "Crear Abono"}
                             </Button>
                         </DialogFooter>
                     </form>

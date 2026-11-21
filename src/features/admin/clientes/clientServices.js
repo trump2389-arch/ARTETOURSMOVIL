@@ -1,6 +1,7 @@
-import { supabase, isSupabaseConfigured, withMockDelay } from "@/shared/lib/supabase";
 import { api, isApiConfigured } from "@/shared/lib/api";
 import { ESTADO_USUARIO_OPTIONS } from "@/shared/constants/dbEnums";
+
+const withMockDelay = async (data) => data;
 
 export const mockClientes = [
   {
@@ -180,20 +181,19 @@ export const emptyClientForm = {
   telefono: "",
   estado: "ACTIVO",
 
-  tipo_documento: "",
+  tipo_documento: "CC",
   numero_documento: "",
   fecha_nacimiento: "",
   genero: "",
-  nacionalidad: "",
-  pais_residencia: "",
-  ciudad_residencia: "",
+  nacionalidad: "Colombia",
+  pais_residencia: "Colombia",
+  ciudad_residencia: "Medellín",
   direccion: "",
   contacto_emergencia_nombre: "",
   contacto_emergencia_telefono: "",
   contacto_emergencia_parentesco: "",
   preferencias: "",
   observaciones: "",
-  vip: false,
 
   cantidad_reservas: 0,
   gasto_total: 0,
@@ -206,104 +206,38 @@ export const CLIENT_STATUS_OPTIONS = [
   ...ESTADO_USUARIO_OPTIONS,
 ];
 
-export const CLIENT_VIP_OPTIONS = [
-  { value: "all", label: "Todos" },
-  { value: "yes", label: "Solo VIP" },
-  { value: "no", label: "No VIP" },
-];
+function normalizeClientRecord(client = {}, fallbackUsuario = {}) {
+  const u = client.usuarios || {};
+  const nombre = client.nombre ?? u.nombre ?? fallbackUsuario.nombre ?? "";
+  const apellido = client.apellido ?? u.apellido ?? fallbackUsuario.apellido ?? "";
+  const correo = client.correo ?? u.correo ?? fallbackUsuario.correo ?? "";
+  const telefono = client.telefono ?? u.telefono ?? fallbackUsuario.telefono ?? "";
+  const estado = client.estado ?? u.estado ?? fallbackUsuario.estado ?? "ACTIVO";
+  return {
+    ...client,
+    ...u,
+    nombre,
+    apellido,
+    nombre_completo: [nombre, apellido].filter(Boolean).join(" "),
+    correo,
+    telefono,
+    estado,
+  };
+}
 
 export const clientServices = {
   async fetchClientes() {
     if (isApiConfigured) {
       const data = await api.get("/clients");
-      return data.map((client) => ({
-        ...client,
-        ...(client.usuarios || {}),
-        nombre_completo: [client.usuarios?.nombre, client.usuarios?.apellido].filter(Boolean).join(" "),
-        nombre: client.usuarios?.nombre ?? "",
-        apellido: client.usuarios?.apellido ?? "",
-        correo: client.usuarios?.correo ?? "",
-        telefono: client.usuarios?.telefono ?? "",
-        estado: client.usuarios?.estado ?? "ACTIVO",
-      }));
-    }
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { data, error } = await supabase
-          .from("turistas")
-          .select(
-            `
-            id_turista,
-            id_usuario,
-            tipo_documento,
-            numero_documento,
-            fecha_nacimiento,
-            genero,
-            nacionalidad,
-            pais_residencia,
-            ciudad_residencia,
-            direccion,
-            contacto_emergencia_nombre,
-            contacto_emergencia_telefono,
-            contacto_emergencia_parentesco,
-            preferencias,
-            observaciones,
-            vip,
-            fecha_registro,
-            usuarios:usuarios!turistas_id_usuario_fkey (
-              nombre,
-              apellido,
-              correo,
-              telefono,
-              estado
-            )
-          `
-          )
-          .order("fecha_registro", { ascending: false });
-        if (error) throw error;
-        return (data ?? []).map((t) => ({
-          ...t,
-          nombre: t.usuarios?.nombre ?? "",
-          apellido: t.usuarios?.apellido ?? "",
-          nombre_completo: [t.usuarios?.nombre ?? "", t.usuarios?.apellido ?? ""].filter(Boolean).join(" "),
-          correo: t.usuarios?.correo ?? "",
-          telefono: t.usuarios?.telefono ?? "",
-          estado: t.usuarios?.estado ?? "ACTIVO",
-        }));
-      } catch (err) {
-        console.error("Error fetching clientes:", err);
-      }
+      return (Array.isArray(data) ? data : []).map((client) => normalizeClientRecord(client));
     }
     return withMockDelay([...mockClientes], 400);
   },
 
   async createCliente({ usuario, turista }) {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const { data: userData, error: userError } = await supabase
-          .from("usuarios")
-          .insert([usuario])
-          .select()
-          .single();
-        if (userError) throw userError;
-        const { data: turistaData, error: tError } = await supabase
-          .from("turistas")
-          .insert([{ ...turista, id_usuario: userData.id_usuario }])
-          .select()
-          .single();
-        if (tError) throw tError;
-        return {
-          ...turistaData,
-          nombre: userData.nombre,
-          apellido: userData.apellido,
-          nombre_completo: [userData.nombre, userData.apellido].filter(Boolean).join(" "),
-          correo: userData.correo,
-          telefono: userData.telefono,
-          estado: userData.estado,
-        };
-      } catch (err) {
-        console.error("Error creating cliente:", err);
-      }
+    if (isApiConfigured) {
+      const client = await api.post("/clients", { usuario, turista });
+      return normalizeClientRecord(client, usuario);
     }
     const nextUsuarioId = mockClientes.length > 0 ? Math.max(...mockClientes.map((c) => c.id_usuario)) + 1 : 101;
     const nextTuristaId = mockClientes.length > 0 ? Math.max(...mockClientes.map((c) => c.id_turista)) + 1 : 1;
@@ -330,7 +264,6 @@ export const clientServices = {
       contacto_emergencia_parentesco: turista?.contacto_emergencia_parentesco ?? "",
       preferencias: turista?.preferencias ?? "",
       observaciones: turista?.observaciones ?? "",
-      vip: Boolean(turista?.vip),
       cantidad_reservas: 0,
       gasto_total: 0,
       fecha_registro: new Date().toISOString().split("T")[0],
@@ -341,27 +274,9 @@ export const clientServices = {
   },
 
   async updateCliente(id_turista, { usuario, turista }) {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const existing = await supabase
-          .from("turistas")
-          .select("id_usuario")
-          .eq("id_turista", id_turista)
-          .single();
-        if (existing.error) throw existing.error;
-        const id_usuario = existing.data.id_usuario;
-        if (usuario) {
-          const { error: ue } = await supabase.from("usuarios").update(usuario).eq("id_usuario", id_usuario);
-          if (ue) throw ue;
-        }
-        if (turista) {
-          const { error: te } = await supabase.from("turistas").update(turista).eq("id_turista", id_turista);
-          if (te) throw te;
-        }
-        return true;
-      } catch (err) {
-        console.error("Error updating cliente:", err);
-      }
+    if (isApiConfigured) {
+      const client = await api.put(`/clients/${id_turista}`, { usuario, turista });
+      return normalizeClientRecord(client, usuario);
     }
     const idx = mockClientes.findIndex((c) => c.id_turista === Number(id_turista));
     if (idx >= 0) {
@@ -396,23 +311,9 @@ export const clientServices = {
   },
 
   async deleteCliente(id_turista) {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const existing = await supabase
-          .from("turistas")
-          .select("id_usuario")
-          .eq("id_turista", id_turista)
-          .single();
-        if (!existing.error && existing.data?.id_usuario) {
-          const id_usuario = existing.data.id_usuario;
-          await supabase.from("turistas").delete().eq("id_turista", id_turista);
-          await supabase.from("usuarios").delete().eq("id_usuario", id_usuario);
-        }
-        return true;
-      } catch (err) {
-        console.error("Error deleting cliente:", err);
-        return false;
-      }
+    if (isApiConfigured) {
+      await api.delete(`/clients/${id_turista}`);
+      return true;
     }
     const idx = mockClientes.findIndex((c) => c.id_turista === Number(id_turista));
     if (idx >= 0) mockClientes.splice(idx, 1);
@@ -421,16 +322,14 @@ export const clientServices = {
 
   computeStats(clientes, filteredCount) {
     const total = clientes.length;
-    const vip = clientes.filter((c) => c.vip).length;
     const activos = clientes.filter((c) => c.estado === "ACTIVO").length;
     const inactivos = clientes.filter((c) => c.estado === "INACTIVO" || c.estado === "BLOQUEADO").length;
-    const totalRevenueNum = clientes.reduce((s, c) => s + (c.gasto_total ?? 0), 0);
+    const totalRevenueNum = clientes.reduce((s, c) => s + Number(c.gasto_total ?? c.totalSpent ?? 0), 0);
     return {
       total,
-      vip,
       activos,
       inactivos,
-      totalRevenue: `$${totalRevenueNum.toLocaleString()}`,
+      totalRevenue: `$${totalRevenueNum.toLocaleString("es-CO")}`,
       filtered: filteredCount,
     };
   },
@@ -453,7 +352,6 @@ export const clientServices = {
       "Correo",
       "Teléfono",
       "Estado Usuario",
-      "VIP",
       "Tipo Doc",
       "Número Doc",
       "Fecha Nacimiento",
@@ -475,12 +373,11 @@ export const clientServices = {
       ...clientes.map((c) =>
         [
           c.id_turista ?? c.id ?? "",
-          `"${c.nombre ?? ""}"`,
-          `"${c.apellido ?? ""}"`,
+          `"${c.firstName ?? c.nombre ?? ""}"`,
+          `"${c.lastName ?? c.apellido ?? ""}"`,
           `"${c.correo ?? ""}"`,
           `"${c.telefono ?? ""}"`,
           c.estado ?? "",
-          c.vip ? "Sí" : "No",
           c.tipo_documento ?? "",
           `"${c.numero_documento ?? ""}"`,
           c.fecha_nacimiento ?? "",

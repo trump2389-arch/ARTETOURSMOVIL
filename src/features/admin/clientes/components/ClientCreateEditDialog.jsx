@@ -1,18 +1,34 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Crown } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
-import { Switch } from "@/shared/components/ui/switch";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
 import { Separator } from "@/shared/components/ui/separator";
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/shared/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/shared/components/ui/form";
 import { TIPO_DOCUMENTO_OPTIONS, GENERO_OPTIONS, ESTADO_USUARIO_OPTIONS, NATIONALITY_OPTIONS } from "@/shared/constants/dbEnums";
+import { PhoneInput, NumericInput } from "@/shared/components/PhoneInput";
+import { BirthDateSelect } from "@/shared/components/BirthDateSelect";
+import { COUNTRY_OPTIONS, getCitiesForCountry } from "@/shared/constants/locationOptions";
+import { emptyClientForm } from "../clientServices";
 import { clientSchema } from "../validations/clientValidation";
+
+const PARENTESCO_OPTIONS = [
+  "Madre",
+  "Padre",
+  "Esposo(a) / Pareja",
+  "Hermano(a)",
+  "Hijo(a)",
+  "Abuelo(a)",
+  "Tío(a)",
+  "Primo(a)",
+  "Amigo(a)",
+  "Compañero(a) de viaje",
+  "Otro",
+];
 
 function SectionTitle({ title, subtitle, icon }) {
   return (
@@ -28,17 +44,19 @@ function SectionTitle({ title, subtitle, icon }) {
 
 export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormData, onSubmit, isEdit = false }) {
   const form = useForm({
-    defaultValues: formData,
+    defaultValues: { ...emptyClientForm, ...formData },
     resolver: zodResolver(clientSchema),
   });
 
   useEffect(() => {
     if (open) {
-      form.reset(formData);
+      form.reset({ ...emptyClientForm, ...formData });
     }
-  }, [open, formData, form]);
+    // Solo reiniciar el formulario al abrir el modal
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
-  const handleSubmit = (datosLimpios) => {
+  const handleSubmit = async (datosLimpios) => {
     const payload = {
       usuario: {
         nombre: datosLimpios.firstName?.trim(),
@@ -61,137 +79,41 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
         contacto_emergencia_parentesco: datosLimpios.contacto_emergencia_parentesco || null,
         preferencias: datosLimpios.preferencias || null,
         observaciones: datosLimpios.observaciones || null,
-        vip: Boolean(datosLimpios.vip),
       },
     };
     setFormData?.(payload);
-    onSubmit(payload);
+    await onSubmit(payload);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[820px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[780px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Editar Turista / Cliente" : "Crear Nuevo Turista / Cliente"}</DialogTitle>
+          <DialogTitle>{isEdit ? "Editar Cliente" : "Crear Nuevo Cliente"}</DialogTitle>
           <DialogDescription>
-            {isEdit ? "Actualiza la información del turista (usuario + perfil turista)" : "Ingresa los datos del nuevo turista y su cuenta de usuario"}
+            {isEdit
+              ? "Actualiza la información personal, contacto y residencia del cliente"
+              : "Completa los datos de identificación, contacto y ubicación del cliente"}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
-            <SectionTitle title="1. Datos de usuario" subtitle="Información de acceso y contacto general" />
-            <div className="grid grid-cols-2 gap-4 pl-2">
-              <FormField
-                control={form.control}
-                name="firstName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Nombre (s)</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="Juan José" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="lastName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Apellidos</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="Pérez Rodríguez" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="correo"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Correo electrónico</FormLabel>
-                    <FormControl>
-                      <Input type="email" {...field} placeholder="juan@email.com" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="telefono"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Teléfono (opcional)</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="+57 300 123 4567" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="estado"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Estado de la cuenta</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value || undefined}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Seleccione un estado" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {ESTADO_USUARIO_OPTIONS.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="vip"
-                render={({ field }) => (
-                  <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
-                    <div className="space-y-0.5">
-                      <FormLabel className="flex items-center gap-2">
-                        <Crown className="h-4 w-4 text-warning" />
-                        Cliente VIP
-                      </FormLabel>
-                      <FormDescription>
-                        Marque si este cliente pertenece al programa VIP
-                      </FormDescription>
-                    </div>
-                    <FormControl>
-                      <Switch
-                        checked={Boolean(field.value)}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-            </div>
-
-            <Separator />
-            <SectionTitle title="2. Datos de turista (obligatorios)" subtitle="Documentación de identidad" />
-            <div className="grid grid-cols-2 gap-4 pl-2">
+          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-5">
+            <SectionTitle title="1. Identificación y Cuenta" subtitle="Documento de identidad y datos principales de contacto" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
               <FormField
                 control={form.control}
                 name="tipo_documento"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Tipo de documento</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value || undefined}>
+                    <FormLabel>Tipo de documento *</FormLabel>
+                    <Select
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        setFormData?.((previous) => ({ ...previous, tipo_documento: value }));
+                        void form.trigger("tipo_documento");
+                      }}
+                      value={field.value || undefined}
+                    >
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Seleccione tipo de doc." />
@@ -214,9 +136,75 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                 name="numero_documento"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Número de documento</FormLabel>
+                    <FormLabel>Número de documento *</FormLabel>
                     <FormControl>
-                      <Input {...field} placeholder="1020304050" />
+                      <NumericInput
+                        name={field.name}
+                        onBlur={field.onBlur}
+                        value={field.value}
+                        onChange={field.onChange}
+                        alphanumeric={form.watch("tipo_documento") === "PASAPORTE"}
+                        maxLength={20}
+                        placeholder="1020304050"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="firstName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Nombre (s) *</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="Juan José" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="lastName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Apellidos *</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="Pérez Rodríguez" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="correo"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Correo electrónico *</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="text"
+                        inputMode="email"
+                        autoComplete="email"
+                        {...field}
+                        placeholder="juan@email.com"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="telefono"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Teléfono</FormLabel>
+                    <FormControl>
+                      <PhoneInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -225,16 +213,16 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
             </div>
 
             <Separator />
-            <SectionTitle title="3. Datos personales" subtitle="Información demográfica y residencia" />
-            <div className="grid grid-cols-2 gap-4 pl-2">
+            <SectionTitle title="2. Datos Personales y Residencia" subtitle="Fecha de nacimiento (+18), nacionalidad y ubicación" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
               <FormField
                 control={form.control}
                 name="fecha_nacimiento"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Fecha de nacimiento</FormLabel>
+                    <FormLabel>Fecha de nacimiento *</FormLabel>
                     <FormControl>
-                      <Input type="date" {...field} value={field.value ?? ""} />
+                      <BirthDateSelect value={field.value ?? ""} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -269,7 +257,7 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                 name="nacionalidad"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Nacionalidad (opcional)</FormLabel>
+                    <FormLabel>Nacionalidad</FormLabel>
                     <Select
                       onValueChange={(value) => field.onChange(value === "__empty__" ? "" : value)}
                       defaultValue={field.value || "__empty__"}
@@ -299,9 +287,29 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>País de residencia</FormLabel>
-                    <FormControl>
-                      <Input {...field} value={field.value ?? ""} placeholder="Colombia" />
-                    </FormControl>
+                    <Select
+                      value={COUNTRY_OPTIONS.some((opt) => opt.value === field.value) ? field.value : (field.value || undefined)}
+                      onValueChange={(value) => {
+                        const nextValue = value === "__empty__" ? "" : value;
+                        field.onChange(nextValue);
+                        form.setValue("ciudad_residencia", "");
+                        setFormData?.((prev) => ({ ...prev, pais_residencia: nextValue, ciudad_residencia: "" }));
+                      }}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Seleccione un país" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="__empty__">Sin seleccionar</SelectItem>
+                        {COUNTRY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -309,36 +317,58 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
               <FormField
                 control={form.control}
                 name="ciudad_residencia"
+                render={({ field }) => {
+                  const selectedCountry = form.watch("pais_residencia");
+                  const cityOptions = getCitiesForCountry(selectedCountry, field.value);
+                  return (
+                    <FormItem>
+                      <FormLabel>Ciudad de residencia</FormLabel>
+                      <Select
+                        value={field.value || undefined}
+                        onValueChange={(value) => {
+                          const nextValue = value === "__empty__" ? "" : value;
+                          field.onChange(nextValue);
+                          setFormData?.((prev) => ({ ...prev, ciudad_residencia: nextValue }));
+                        }}
+                        disabled={!selectedCountry}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={selectedCountry ? "Seleccione una ciudad" : "Seleccione primero un país"} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="__empty__">Sin seleccionar</SelectItem>
+                          {cityOptions.map((city) => (
+                            <SelectItem key={city} value={city}>
+                              {city}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }}
+              />
+              <FormField
+                control={form.control}
+                name="direccion"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Ciudad de residencia</FormLabel>
+                    <FormLabel>Dirección</FormLabel>
                     <FormControl>
-                      <Input {...field} value={field.value ?? ""} placeholder="Medellín" />
+                      <Input {...field} value={field.value ?? ""} placeholder="Calle 10 # 20-30, El Poblado" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              <div className="col-span-2">
-                <FormField
-                  control={form.control}
-                  name="direccion"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Dirección</FormLabel>
-                      <FormControl>
-                        <Input {...field} value={field.value ?? ""} placeholder="Calle 10 # 20-30, El Poblado" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
             </div>
 
             <Separator />
-            <SectionTitle title="4. Contacto de emergencia" subtitle="Persona a contactar en caso de novedad" />
-            <div className="grid grid-cols-3 gap-4 pl-2">
+            <SectionTitle title="3. Contacto de Emergencia" subtitle="Persona a contactar en caso de novedad durante un tour" />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pl-1">
               <FormField
                 control={form.control}
                 name="contacto_emergencia_nombre"
@@ -359,7 +389,7 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                   <FormItem>
                     <FormLabel>Teléfono</FormLabel>
                     <FormControl>
-                      <Input {...field} value={field.value ?? ""} placeholder="+57 300 987 6543" />
+                      <PhoneInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -368,21 +398,47 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
               <FormField
                 control={form.control}
                 name="contacto_emergencia_parentesco"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Parentesco</FormLabel>
-                    <FormControl>
-                      <Input {...field} value={field.value ?? ""} placeholder="Hermana, esposo, etc." />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                render={({ field }) => {
+                  const currentVal = String(field.value ?? "").trim();
+                  const options =
+                    currentVal && !PARENTESCO_OPTIONS.includes(currentVal)
+                      ? [currentVal, ...PARENTESCO_OPTIONS]
+                      : PARENTESCO_OPTIONS;
+                  return (
+                    <FormItem>
+                      <FormLabel>Parentesco</FormLabel>
+                      <Select
+                        value={currentVal || "__empty__"}
+                        onValueChange={(value) => {
+                          const nextVal = value === "__empty__" ? "" : value;
+                          field.onChange(nextVal);
+                          setFormData?.((prev) => ({ ...prev, contacto_emergencia_parentesco: nextVal }));
+                        }}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione parentesco" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="__empty__">Sin seleccionar</SelectItem>
+                          {options.map((item) => (
+                            <SelectItem key={item} value={item}>
+                              {item}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }}
               />
             </div>
 
             <Separator />
-            <SectionTitle title="5. Preferencias y observaciones" subtitle="Notas internas y preferencias del cliente" />
-            <div className="grid grid-cols-1 gap-4 pl-2">
+            <SectionTitle title="4. Preferencias, Observaciones y Estado" subtitle="Notas internas y estado de la cuenta del cliente" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
               <FormField
                 control={form.control}
                 name="preferencias"
@@ -393,7 +449,7 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                       <Textarea
                         {...field}
                         value={field.value ?? ""}
-                        placeholder="Ej: Prefiere horarios matutinos, alergias, necesidades especiales, facturación, etc."
+                        placeholder="Ej: Prefiere horarios matutinos, alergias, necesidades especiales..."
                         rows={3}
                       />
                     </FormControl>
@@ -406,12 +462,12 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                 name="observaciones"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Observaciones internas (equipo)</FormLabel>
+                    <FormLabel>Observaciones internas</FormLabel>
                     <FormControl>
                       <Textarea
                         {...field}
                         value={field.value ?? ""}
-                        placeholder="Notas para el equipo interno: histórico, casos especiales, etc."
+                        placeholder="Notas para el equipo interno..."
                         rows={3}
                       />
                     </FormControl>
@@ -419,42 +475,74 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                   </FormItem>
                 )}
               />
+              <div className="sm:col-span-2">
+                <FormField
+                  control={form.control}
+                  name="estado"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Estado de la cuenta</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value || undefined}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione un estado" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {ESTADO_USUARIO_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
             </div>
 
-            <Separator />
-            <SectionTitle title="Métricas (solo lectura)" subtitle="Datos calculados automáticamente" />
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pl-2">
-              <div className="space-y-1">
-                <FormLabel className="text-xs text-muted-foreground">Reservas realizadas</FormLabel>
-                <Badge variant="outline" className="h-9 w-full justify-center inline-flex">
-                  {Number(form.watch("cantidad_reservas") ?? 0)} reservas
-                </Badge>
-              </div>
-              <div className="space-y-1">
-                <FormLabel className="text-xs text-muted-foreground">Gasto total</FormLabel>
-                <Badge variant="outline" className="h-9 w-full justify-center inline-flex font-semibold">
-                  ${Number(form.watch("gasto_total") ?? 0).toLocaleString("es-CO")} COP
-                </Badge>
-              </div>
-              <div className="space-y-1">
-                <FormLabel className="text-xs text-muted-foreground">Fecha de registro</FormLabel>
-                <Badge variant="outline" className="h-9 w-full justify-center inline-flex">
-                  {form.watch("fecha_registro") || new Date().toISOString().split("T")[0]}
-                </Badge>
-              </div>
-              <div className="space-y-1">
-                <FormLabel className="text-xs text-muted-foreground">Última reserva</FormLabel>
-                <Badge variant="outline" className="h-9 w-full justify-center inline-flex">
-                  {form.watch("ultima_reserva") || "—"}
-                </Badge>
-              </div>
-            </div>
+            {isEdit && (
+              <>
+                <Separator />
+                <SectionTitle title="Resumen de Reservas (solo lectura)" subtitle="Datos calculados automáticamente" />
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pl-1">
+                  <div className="space-y-1">
+                    <FormLabel className="text-xs text-muted-foreground">Reservas realizadas</FormLabel>
+                    <Badge variant="outline" className="h-9 w-full justify-center inline-flex">
+                      {Number(form.watch("cantidad_reservas") ?? 0)} reservas
+                    </Badge>
+                  </div>
+                  <div className="space-y-1">
+                    <FormLabel className="text-xs text-muted-foreground">Gasto total</FormLabel>
+                    <Badge variant="outline" className="h-9 w-full justify-center inline-flex font-semibold">
+                      ${Number(form.watch("gasto_total") ?? 0).toLocaleString("es-CO")} COP
+                    </Badge>
+                  </div>
+                  <div className="space-y-1">
+                    <FormLabel className="text-xs text-muted-foreground">Fecha de registro</FormLabel>
+                    <Badge variant="outline" className="h-9 w-full justify-center inline-flex">
+                      {form.watch("fecha_registro") || new Date().toISOString().split("T")[0]}
+                    </Badge>
+                  </div>
+                  <div className="space-y-1">
+                    <FormLabel className="text-xs text-muted-foreground">Última reserva</FormLabel>
+                    <Badge variant="outline" className="h-9 w-full justify-center inline-flex">
+                      {form.watch("ultima_reserva") || "—"}
+                    </Badge>
+                  </div>
+                </div>
+              </>
+            )}
 
             <DialogFooter>
               <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
                 Cancelar
               </Button>
-              <Button type="submit">{isEdit ? "Guardar Cambios" : "Crear Cliente"}</Button>
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting ? "Guardando..." : isEdit ? "Guardar Cambios" : "Crear Cliente"}
+              </Button>
             </DialogFooter>
           </form>
         </Form>

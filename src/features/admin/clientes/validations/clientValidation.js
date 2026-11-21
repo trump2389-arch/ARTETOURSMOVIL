@@ -7,6 +7,7 @@ import {
   tipoDocumentoSchema,
   documentSchema,
   optionalDateSchema,
+  adultBirthDateSchema,
   generoSchema,
   optionalLongText,
 } from "@/shared/validations/sharedSchemas";
@@ -18,9 +19,9 @@ export const clientSchema = z.object({
   telefono: optionalPhoneSchema,
   estado: estadoUsuarioSchema,
 
-  tipo_documento: tipoDocumentoSchema,
+  tipo_documento: z.preprocess((value) => value ?? "", tipoDocumentoSchema),
   numero_documento: documentSchema,
-  fecha_nacimiento: optionalDateSchema(),
+  fecha_nacimiento: adultBirthDateSchema(),
   genero: generoSchema,
   nacionalidad: optionalLongText(100),
   pais_residencia: optionalLongText(100),
@@ -31,5 +32,4 @@ export const clientSchema = z.object({
   contacto_emergencia_parentesco: optionalLongText(50),
   preferencias: optionalLongText(),
   observaciones: optionalLongText(),
-  vip: z.boolean().default(false),
 });

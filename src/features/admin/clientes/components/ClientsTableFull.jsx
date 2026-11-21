@@ -1,10 +1,9 @@
-import { Eye, Pencil, Trash2, Power, Crown } from "lucide-react";
+import { Eye, Pencil, Trash2, Power, MapPin } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/components/ui/table";
 
 import { StatusBadge, clientStatusMap } from "@/features/admin/components/StatusBadge";
 import { EmptyState } from "@/features/admin/components/EmptyState";
-import { Badge } from "@/shared/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
 import { clientServices } from "@/features/admin/clientes/clientServices";
 export function ClientsTableFull({
@@ -27,17 +26,17 @@ export function ClientsTableFull({
         </TableHead>
     );
     return (
-        <Table>
+        <Table className="min-w-[920px]">
             <TableHeader>
                 <TableRow>
-                    <TableHead>ID</TableHead>
-                    <SortableHeader field="name">Nombre</SortableHeader>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Teléfono</TableHead>
-                    <TableHead>VIP</TableHead>
-                    <TableHead>Estado</TableHead>
-                    <TableHead>Reservas</TableHead>
-                    <TableHead>Gasto Total</TableHead>
+                    <SortableHeader field="id_turista">ID</SortableHeader>
+                    <SortableHeader field="name">Cliente</SortableHeader>
+                    <SortableHeader field="numero_documento">Documento</SortableHeader>
+                    <TableHead>Contacto</TableHead>
+                    <TableHead>Ubicación</TableHead>
+                    <SortableHeader field="status">Estado</SortableHeader>
+                    <SortableHeader field="bookings">Reservas</SortableHeader>
+                    <SortableHeader field="totalSpent">Gasto Total</SortableHeader>
                     <TableHead>Acciones</TableHead>
                 </TableRow>
             </TableHeader>
@@ -45,56 +44,100 @@ export function ClientsTableFull({
                 {items.length === 0 ? (
                     <EmptyState message="No se encontraron clientes" colSpan={9} />
                 ) : (
-                    items.map((c) => (
-                        <TableRow key={c.id}>
-                            <TableCell>{c.id}</TableCell>
-                            <TableCell>
-                                <div className="flex items-center gap-3">
-                                    <Avatar className="h-9 w-9">
-                                        <AvatarFallback className="bg-primary text-primary-foreground">
-                                            {clientServices.initials(c.name)}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                    <div>
-                                        <div className="font-medium">{c.name}</div>
-                                        <div className="text-xs text-muted-foreground">{c.nationality}</div>
+                    items.map((c) => {
+                        const ubicacion = [c.ciudad_residencia, c.pais_residencia].filter(Boolean).join(", ");
+                        return (
+                            <TableRow key={c.id_turista ?? c.id}>
+                                <TableCell className="font-mono text-xs text-muted-foreground">
+                                    #{c.id_turista ?? c.id}
+                                </TableCell>
+                                <TableCell>
+                                    <div className="flex items-center gap-3">
+                                        <Avatar className="h-9 w-9">
+                                            <AvatarFallback className="bg-primary text-primary-foreground">
+                                                {clientServices.initials(c.name || c.nombre)}
+                                            </AvatarFallback>
+                                        </Avatar>
+                                        <div>
+                                            <div className="font-medium">{c.name || c.nombre || "Sin nombre"}</div>
+                                            <div className="text-xs text-muted-foreground">
+                                                {c.nacionalidad || "Nacionalidad no especificada"}
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                            </TableCell>
-                            <TableCell>{c.email}</TableCell>
-                            <TableCell>{c.phone}</TableCell>
-                            <TableCell>
-                                {(c.vip || c.status === "vip") ? (
-                                    <Badge variant="secondary" className="bg-warning/20 text-warning border-warning/30">
-                                        <Crown className="h-3 w-3 mr-1" /> VIP
-                                    </Badge>
-                                ) : (
-                                    <span className="text-muted-foreground text-xs">—</span>
-                                )}
-                            </TableCell>
-                            <TableCell>
-                                <StatusBadge status={c.status} map={clientStatusMap} />
-                            </TableCell>
-                            <TableCell>{c.bookings}</TableCell>
-                            <TableCell className="font-semibold">${c.totalSpent.toLocaleString()}</TableCell>
-                            <TableCell>
-                                <div className="flex gap-2">
-                                    <Button variant="ghost" size="sm" onClick={() => onDetail(c)} style={{ color: "#ff9500" }}>
-                                        <Eye className="h-4 w-4" />
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => onEdit(c)} style={{ color: "#0d47a1" }}>
-                                        <Pencil className="h-4 w-4" />
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => onToggleStatus(c)} style={{ color: "#1b5e20" }}>
-                                        <Power className="h-4 w-4" />
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => onDelete(c)} style={{ color: "#c62828" }} title="Eliminar">
-                                        <Trash2 className="h-4 w-4"/>
-                                    </Button>
-                                </div>
-                            </TableCell>
-                        </TableRow>
-                    ))
+                                </TableCell>
+                                <TableCell>
+                                    <div className="font-medium">{c.tipo_documento || "—"}</div>
+                                    <div className="text-xs text-muted-foreground font-mono">
+                                        {c.numero_documento || "Sin documento"}
+                                    </div>
+                                </TableCell>
+                                <TableCell>
+                                    <div className="max-w-[220px] truncate text-sm">{c.email || c.correo || "—"}</div>
+                                    <div className="text-xs text-muted-foreground">{c.phone || c.telefono || "Sin teléfono"}</div>
+                                </TableCell>
+                                <TableCell>
+                                    {ubicacion ? (
+                                        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                                            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary/70" />
+                                            <span className="truncate max-w-[160px]">{ubicacion}</span>
+                                        </div>
+                                    ) : (
+                                        <span className="text-xs text-muted-foreground">—</span>
+                                    )}
+                                </TableCell>
+                                <TableCell>
+                                    <StatusBadge status={c.estado ?? c.status} map={clientStatusMap} />
+                                </TableCell>
+                                <TableCell className="text-center font-medium">
+                                    {Number(c.bookings ?? 0).toLocaleString("es-CO")}
+                                </TableCell>
+                                <TableCell className="font-semibold">
+                                    ${Number(c.totalSpent ?? 0).toLocaleString("es-CO")}
+                                </TableCell>
+                                <TableCell>
+                                    <div className="flex gap-1">
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => onDetail(c)}
+                                            style={{ color: "#ff9500" }}
+                                            title="Ver detalle"
+                                        >
+                                            <Eye className="h-4 w-4" />
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => onEdit(c)}
+                                            style={{ color: "#0d47a1" }}
+                                            title="Editar cliente"
+                                        >
+                                            <Pencil className="h-4 w-4" />
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => onToggleStatus(c)}
+                                            style={{ color: "#1b5e20" }}
+                                            title="Cambiar estado"
+                                        >
+                                            <Power className="h-4 w-4" />
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => onDelete(c)}
+                                            style={{ color: "#c62828" }}
+                                            title="Eliminar cliente"
+                                        >
+                                            <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+                                </TableCell>
+                            </TableRow>
+                        );
+                    })
                 )}
             </TableBody>
         </Table>

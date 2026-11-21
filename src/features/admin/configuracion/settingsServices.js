@@ -1,4 +1,5 @@
 import { migrateLegacySettings } from "./validations/settingsValidation.js";
+import { api, isApiConfigured } from "@/shared/lib/api";
 
 const STORAGE_PREFIX = "artetours_settings_";
 const CURRENT_USER_ID_KEY = "artetours_current_user_id";
@@ -9,6 +10,7 @@ export const DEFAULT_PROFILE = {
   phone: "+57 300 123 4567",
   cargo: "Administrador General",
   departamento: "Administración",
+  foto_url: "",
 };
 
 export const DEFAULT_NOTIFICATIONS = {
@@ -95,6 +97,16 @@ export function loadSettingsSection(section, defaults) {
 }
 
 export function saveSettingsSection(section, payload) {
+  if (isApiConfigured) {
+    const values = { ...payload };
+    if (section === "integrations") {
+      if (!values.stripe_api_key) delete values.stripe_api_key;
+      if (!values.smtp_password) delete values.smtp_password;
+      delete values.stripe_api_key_configured;
+      delete values.smtp_password_configured;
+    }
+    return api.put(`/settings/${section}`, values);
+  }
   try {
     const existing = loadSettingsSection(section, {});
     const merged = { ...existing, ...payload };
@@ -128,6 +140,40 @@ export function loadAllSettings() {
     preferences: loadSettingsSection("preferences", d.preferences),
     billing: loadSettingsSection("billing", d.billing),
     integrations: loadSettingsSection("integrations", d.integrations),
+  };
+}
+
+export async function fetchSettingsFromApi() {
+  const data = await api.get("/settings");
+  const defaults = getAllDefaults();
+  const preference = data.preferences ?? {};
+  const integrationSettings = data.integrations ?? {};
+  return {
+    profile: {
+      ...defaults.profile,
+      ...data.profile,
+      fullName: data.profile?.fullName ?? [data.profile?.nombre, data.profile?.apellido].filter(Boolean).join(" "),
+      email: data.profile?.email ?? data.profile?.correo ?? defaults.profile.email,
+      phone: data.profile?.phone ?? data.profile?.telefono ?? defaults.profile.phone,
+      foto_url: data.profile?.foto_url ?? "",
+    },
+    notifications: { ...defaults.notifications, ...preference },
+    security: { ...defaults.security, ...preference },
+    preferences: {
+      ...defaults.preferences,
+      ...preference,
+      pestana_default: preference.pestana_default ?? preference["pestaña_default"] ?? defaults.preferences.pestana_default,
+    },
+    billing: { ...defaults.billing, ...data.billing },
+    integrations: {
+      ...defaults.integrations,
+      ...integrationSettings,
+      stripe_api_key: "",
+      smtp_password: "",
+      stripe_api_key_configured: Boolean(integrationSettings.has_stripe_api_key),
+      smtp_password_configured: Boolean(integrationSettings.has_smtp_password),
+      google_habilitado: Boolean(integrationSettings.google_analytics_id),
+    },
   };
 }
 

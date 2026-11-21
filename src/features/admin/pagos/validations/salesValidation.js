@@ -13,7 +13,9 @@ export const ventaSchema = z.object({
   fecha_venta: requiredDateSchema("Fecha de venta es obligatoria."),
   subtotal: precioSchema("Subtotal es obligatorio."),
   impuestos: nonNegativeNumberSchema("Impuestos obligatorios").default(0),
-  descuento: nonNegativeNumberSchema("Descuento obligatorio").default(0),
+  descuento: nonNegativeNumberSchema("El descuento no puede ser negativo.")
+    .max(100, "El descuento máximo es 100%.")
+    .default(0),
   total: precioSchema("Total es obligatorio."),
   estado: estadoVentaSchema,
   observaciones: optionalLongText(),

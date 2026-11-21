@@ -12,7 +12,7 @@ export function GuidesFilters({ filters, setFilters, onClear }) {
     return (
         <Card>
             <CardContent className="pt-6">
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="space-y-2">
                         <Label>Estado Usuario</Label>
                         <Select
@@ -29,40 +29,6 @@ export function GuidesFilters({ filters, setFilters, onClear }) {
                                         {opt.label}
                                     </SelectItem>
                                 ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label>Disponibilidad</Label>
-                        <Select
-                            value={filters.disponibilidad}
-                            onValueChange={(value) => setFilters({ ...filters, disponibilidad: value })}
-                        >
-                            <SelectTrigger>
-                                <SelectValue placeholder="Seleccionar disponibilidad" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">Todos</SelectItem>
-                                <SelectItem value="disponible">Disponible</SelectItem>
-                                <SelectItem value="no_disponible">No Disponible</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label>Activo en Sistema</Label>
-                        <Select
-                            value={filters.activo}
-                            onValueChange={(value) => setFilters({ ...filters, activo: value })}
-                        >
-                            <SelectTrigger>
-                                <SelectValue placeholder="Seleccionar" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">Todos</SelectItem>
-                                <SelectItem value="activo">Activo</SelectItem>
-                                <SelectItem value="inactivo">Inactivo</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>

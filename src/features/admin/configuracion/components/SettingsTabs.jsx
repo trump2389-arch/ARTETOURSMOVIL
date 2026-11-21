@@ -1,15 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, } from "@/shared/components/ui/card";
 import { Input } from "@/shared/components/ui/input";
+import { PhoneInput } from "@/shared/components/PhoneInput";
 import { Button } from "@/shared/components/ui/button";
 import { Switch } from "@/shared/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/shared/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, } from "@/shared/components/ui/form";
-import { User, Bell, Shield, Settings2, CreditCard, Zap, Save, Eye, EyeOff, } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
+import { User, Bell, Shield, Settings2, CreditCard, Zap, Save, Eye, EyeOff, Upload, Trash2 } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/shared/components/ui/avatar";
+import { COUNTRY_OPTIONS, getCitiesForCountry } from "@/shared/constants/locationOptions";
 import {
     profileSchema,
     notificationsSchema,
@@ -61,6 +64,7 @@ export function SectionCard({ title, description, onSave, children, saveLabel = 
 }
 
 export function ProfileForm({ profile, onChange, onSave }) {
+    const fileInputRef = useRef(null);
     const form = useForm({
         defaultValues: profile,
         resolver: zodResolver(profileSchema),
@@ -77,22 +81,110 @@ export function ProfileForm({ profile, onChange, onSave }) {
         return () => subscription.unsubscribe();
     }, [form, onChange]);
 
+    const handlePhotoSelect = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(file.type)) {
+            toast.error("Selecciona una imagen válida en formato PNG, JPG o WEBP.");
+            e.target.value = "";
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            toast.error("La imagen no debe superar los 5MB.");
+            e.target.value = "";
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement("canvas");
+                const MAX_SIZE = 320;
+                let width = img.width;
+                let height = img.height;
+                if (width > height && width > MAX_SIZE) {
+                    height = Math.round((height * MAX_SIZE) / width);
+                    width = MAX_SIZE;
+                } else if (height > MAX_SIZE) {
+                    width = Math.round((width * MAX_SIZE) / height);
+                    height = MAX_SIZE;
+                }
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext("2d");
+                if (ctx) {
+                    ctx.drawImage(img, 0, 0, width, height);
+                    const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+                    form.setValue("foto_url", dataUrl, { shouldDirty: true });
+                    onChange({ ...form.getValues(), foto_url: dataUrl });
+                    toast.success("Foto cargada. Haz clic en 'Guardar cambios' para confirmar.");
+                }
+            };
+            img.src = String(reader.result);
+        };
+        reader.readAsDataURL(file);
+        e.target.value = "";
+    };
+
+    const handleRemovePhoto = () => {
+        form.setValue("foto_url", "", { shouldDirty: true });
+        onChange({ ...form.getValues(), foto_url: "" });
+    };
+
     const handleSubmit = form.handleSubmit((data) => {
         onSave(data);
     });
 
+    const currentPhoto = form.watch("foto_url");
+
     return (<TabsContent value="profile">
       <Form {...form}>
         <form onSubmit={handleSubmit}>
-          <SectionCard title="Información del Perfil" description="Actualiza tus datos personales y profisionales" onSave={handleSubmit}>
+          <SectionCard title="Información del Perfil" description="Actualiza tus datos personales y profesionales" onSave={handleSubmit}>
             <div className="flex items-center gap-6 mb-6">
-              <Avatar className="h-20 w-20">
+              <Avatar
+                className="h-20 w-20 cursor-pointer ring-2 ring-primary/20 hover:ring-primary/50 transition"
+                onClick={() => fileInputRef.current?.click()}
+                title="Haz clic para cambiar tu foto"
+              >
+                {currentPhoto ? (
+                  <AvatarImage src={currentPhoto} alt="Foto de perfil" className="object-cover" />
+                ) : null}
                 <AvatarFallback className="text-xl bg-primary text-primary-foreground">
                   {(form.watch("fullName") || "").split(" ").map((w) => w[0]).join("").slice(0, 2)}
                 </AvatarFallback>
               </Avatar>
               <div className="space-y-2">
-                <Button variant="outline" size="sm" type="button">Cambiar foto</Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  className="hidden"
+                  onChange={handlePhotoSelect}
+                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload className="h-4 w-4 mr-1.5" />
+                    Cambiar foto
+                  </Button>
+                  {currentPhoto ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      className="text-destructive hover:text-destructive"
+                      onClick={handleRemovePhoto}
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      Quitar
+                    </Button>
+                  ) : null}
+                </div>
                 <p className="text-xs text-muted-foreground">PNG o JPG, máximo 5MB</p>
               </div>
             </div>
@@ -117,7 +209,12 @@ export function ProfileForm({ profile, onChange, onSave }) {
                   <FormItem>
                     <FormLabel>Email</FormLabel>
                     <FormControl>
-                      <Input type="email" {...field} />
+                      <Input
+                        type="text"
+                        inputMode="email"
+                        autoComplete="email"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -130,7 +227,7 @@ export function ProfileForm({ profile, onChange, onSave }) {
                   <FormItem>
                     <FormLabel>Teléfono</FormLabel>
                     <FormControl>
-                      <Input {...field} value={field.value ?? ""} />
+                      <PhoneInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -154,9 +251,9 @@ export function ProfileForm({ profile, onChange, onSave }) {
                 name="departamento"
                 render={({ field }) => (
                   <FormItem className="md:col-span-2">
-                    <FormLabel>Departamento</FormLabel>
+                    <FormLabel>Área de trabajo</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} placeholder="Ej: Operaciones, Administración, Ventas..." />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -581,29 +678,65 @@ export function BillingForm({ billing, onChange, onSave }) {
               />
               <FormField
                 control={form.control}
-                name="factura_ciudad"
+                name="factura_pais"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Ciudad</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
+                    <FormLabel>País</FormLabel>
+                    <Select
+                      value={COUNTRY_OPTIONS.some((opt) => opt.value === field.value) ? field.value : (field.value || undefined)}
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        form.setValue("factura_ciudad", "");
+                      }}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Seleccionar país..." />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {COUNTRY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
               />
               <FormField
                 control={form.control}
-                name="factura_pais"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>País</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                name="factura_ciudad"
+                render={({ field }) => {
+                  const country = form.watch("factura_pais");
+                  const cityOptions = getCitiesForCountry(country, field.value);
+                  return (
+                    <FormItem>
+                      <FormLabel>Ciudad</FormLabel>
+                      <Select
+                        value={field.value || undefined}
+                        onValueChange={field.onChange}
+                        disabled={!country}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={country ? "Seleccionar ciudad..." : "Selecciona primero un país"} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {cityOptions.map((city) => (
+                            <SelectItem key={city} value={city}>
+                              {city}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }}
               />
               <FormField
                 control={form.control}
@@ -612,7 +745,12 @@ export function BillingForm({ billing, onChange, onSave }) {
                   <FormItem className="md:col-span-2">
                     <FormLabel>Email de facturación</FormLabel>
                     <FormControl>
-                      <Input type="email" {...field} />
+                      <Input
+                        type="text"
+                        inputMode="email"
+                        autoComplete="email"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -732,7 +870,7 @@ export function IntegrationsForm({ integrations, onChange, onSave }) {
                     <FormItem>
                       <FormLabel>Número de WhatsApp</FormLabel>
                       <FormControl>
-                        <Input {...field} value={field.value ?? ""} />
+                        <PhoneInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

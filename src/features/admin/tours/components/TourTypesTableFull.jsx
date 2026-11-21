@@ -42,7 +42,6 @@ export function TourTypesTableFull({
                 <TableRow>
                     <SortableHeader field="id_categoria">ID</SortableHeader>
                     <SortableHeader field="nombre">Categoría</SortableHeader>
-                    <SortableHeader field="color">Color</SortableHeader>
                     <SortableHeader field="activo">Estado</SortableHeader>
                     <TableHead>Acciones</TableHead>
                 </TableRow>
@@ -51,7 +50,7 @@ export function TourTypesTableFull({
                 {items.length === 0 ? (
                     <EmptyState
                         message="No se encontraron categorías de tour"
-                        colSpan={5}
+                        colSpan={4}
                     />
                 ) : (
                     items.map((c) => (
@@ -65,20 +64,6 @@ export function TourTypesTableFull({
                                 </div>
                                 <div className="text-xs text-muted-foreground line-clamp-1">
                                     {c.descripcion ?? c.description ?? ""}
-                                </div>
-                            </TableCell>
-                            <TableCell>
-                                <div className="flex items-center gap-2">
-                                    <span
-                                        className="inline-block h-3 w-3 rounded-full border"
-                                        style={{
-                                            backgroundColor:
-                                                c.color ?? "transparent",
-                                        }}
-                                    />
-                                    <span className="text-xs font-mono text-muted-foreground">
-                                        {c.color ?? "—"}
-                                    </span>
                                 </div>
                             </TableCell>
                             <TableCell>

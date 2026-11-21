@@ -20,6 +20,7 @@ export const profileSchema = z.object({
   phone: optionalPhoneSchema,
   cargo: shortTextSchema("El cargo es obligatorio.", 120),
   departamento: shortTextSchema("El departamento es obligatorio.", 120),
+  foto_url: optionalString(),
 });
 
 export const notificationsSchema = z.object({

@@ -35,7 +35,7 @@ function tourMeetingPoint(id_tour) {
 function guideName(id_guia) {
     if (!id_guia) return "Sin asignar";
     const g = mockGuides.find((x) => String(x.id_guia ?? x.id) === String(id_guia));
-    return g?.name ?? (g ? `${g.nombre ?? ""} ${g.apellido ?? ""}`.trim() : "—");
+    return g ? [g.firstName ?? g.nombre, g.lastName ?? g.apellido].filter(Boolean).join(" ") || g.name || "—" : "—";
 }
 
 export function GroupsGrid({ groups, onDetail }) {

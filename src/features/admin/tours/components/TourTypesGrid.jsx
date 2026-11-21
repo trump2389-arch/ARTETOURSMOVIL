@@ -1,6 +1,6 @@
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/shared/components/ui/card";
 import { Button } from "@/shared/components/ui/button";
-import { Palette, Eye } from "lucide-react";
+import { Eye } from "lucide-react";
 import { StatusBadge } from "@/features/admin/components/StatusBadge";
 import {
     Dialog,
@@ -33,21 +33,8 @@ export function TourTypesGrid({ types, onDetail }) {
                     key={c.id_categoria ?? c.id}
                     className="overflow-hidden hover:shadow-md transition"
                 >
-                    <div
-                        className="h-2 w-full"
-                        style={{ backgroundColor: c.color ?? "#e5e7eb" }}
-                    />
                     <CardHeader>
                         <div className="flex items-center gap-3">
-                            <div
-                                className="p-2 rounded-full"
-                                style={{
-                                    backgroundColor: `${c.color ?? "#e5e7eb"}20`,
-                                    color: c.color ?? "#6b7280",
-                                }}
-                            >
-                                <Palette className="h-5 w-5" />
-                            </div>
                             <div className="flex-1">
                                 <CardTitle>{c.nombre ?? c.name}</CardTitle>
                                 <div className="flex items-center gap-2 mt-1">
@@ -103,13 +90,6 @@ export function TourTypeDetailDialog({ open, onOpenChange, type }) {
                     <div>
                         <Label className="text-xs text-muted-foreground">Nombre</Label>
                         <Input disabled value={c.nombre ?? c.name ?? ""} />
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Color</Label>
-                        <div
-                            className="h-10 rounded-md border"
-                            style={{ backgroundColor: c.color ?? "#e5e7eb" }}
-                        />
                     </div>
                     <div>
                         <Label className="text-xs text-muted-foreground">Estado</Label>

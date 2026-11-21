@@ -50,7 +50,9 @@ export function ForgotPasswordPage() {
                   <FormLabel>Correo Electrónico</FormLabel>
                   <FormControl>
                     <Input
-                      type="email"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="email"
                       placeholder="usuario@ejemplo.com"
                       {...field}
                     />

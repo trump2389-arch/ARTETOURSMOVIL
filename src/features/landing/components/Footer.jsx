@@ -16,7 +16,7 @@ export function Footer({ email, setEmail, subscribed, setSubscribed }) {
             </div>) : (<div className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
               <div className="flex-1 flex items-center gap-2 bg-white rounded-full px-4 py-3">
                 <Mail className="w-4 h-4 text-gray-400 shrink-0"/>
-                <input type="email" placeholder="tu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} className="flex-1 text-sm text-gray-700 bg-transparent outline-none"/>
+                <input type="text" inputMode="email" autoComplete="email" placeholder="tu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} className="flex-1 text-sm text-gray-700 bg-transparent outline-none"/>
               </div>
               <button onClick={handleSubscribe} className="px-6 py-3 bg-gray-900 text-white text-sm font-semibold rounded-full hover:bg-gray-800 transition-colors">
                 Suscribirme

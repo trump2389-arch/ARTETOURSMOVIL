@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import {
   loadAllSettings,
+  getAllDefaults,
   saveSettingsSection,
+  fetchSettingsFromApi,
 } from "../settingsServices";
+import { isApiConfigured } from "@/shared/lib/api";
 
 const LABEL_TO_SECTION = {
   Perfil: "profile",
@@ -15,7 +18,7 @@ const LABEL_TO_SECTION = {
 };
 
 export function useSettingsPage() {
-  const initial = loadAllSettings();
+  const initial = isApiConfigured ? getAllDefaults() : loadAllSettings();
 
   const [activeTab, setActiveTab] = useState("profile");
   const [profile, setProfile] = useState(initial.profile);
@@ -25,7 +28,24 @@ export function useSettingsPage() {
   const [billing, setBilling] = useState(initial.billing);
   const [integrations, setIntegrations] = useState(initial.integrations);
 
-  const saveSection = (sectionLabel) => {
+  useEffect(() => {
+    if (!isApiConfigured) return;
+    let active = true;
+    fetchSettingsFromApi()
+      .then((settings) => {
+        if (!active) return;
+        setProfile(settings.profile);
+        setNotifications(settings.notifications);
+        setSecurity(settings.security);
+        setPreferences(settings.preferences);
+        setBilling(settings.billing);
+        setIntegrations(settings.integrations);
+      })
+      .catch((error) => toast.error(error.message || "No se pudo cargar la configuración"));
+    return () => { active = false; };
+  }, []);
+
+  const saveSection = async (sectionLabel) => {
     const sectionKey = LABEL_TO_SECTION[sectionLabel] || sectionLabel?.toLowerCase();
     const stateBySection = {
       profile,
@@ -37,9 +57,33 @@ export function useSettingsPage() {
     };
     const payload = stateBySection[sectionKey];
     if (payload && sectionKey) {
-      saveSettingsSection(sectionKey, payload);
+      try {
+        const result = await saveSettingsSection(sectionKey, payload);
+        if (result === false) throw new Error("No se pudo guardar en este navegador");
+        if (sectionKey === "profile") {
+          try {
+            const rawUser = window.localStorage.getItem("artetours_user");
+            if (rawUser) {
+              const parsed = JSON.parse(rawUser);
+              const parts = String(payload.fullName || "").trim().split(/\s+/).filter(Boolean);
+              const updatedUser = {
+                ...parsed,
+                ...(parts[0] ? { nombre: parts[0] } : {}),
+                ...(parts.length > 1 ? { apellido: parts.slice(1).join(" ") } : {}),
+                ...(payload.email ? { correo: payload.email } : {}),
+                ...(payload.foto_url !== undefined ? { foto_url: payload.foto_url } : {}),
+              };
+              window.localStorage.setItem("artetours_user", JSON.stringify(updatedUser));
+            }
+          } catch {}
+          window.dispatchEvent(new CustomEvent("artetours:profile-updated", { detail: payload }));
+        }
+        toast.success(`Sección "${sectionLabel}" guardada exitosamente`);
+      } catch (error) {
+        toast.error(error.message || `No se pudo guardar "${sectionLabel}"`);
+        return false;
+      }
     }
-    toast.success(`Sección "${sectionLabel}" guardada exitosamente`);
     if (sectionKey === "security") {
       setSecurity({
         ...security,
@@ -48,6 +92,7 @@ export function useSettingsPage() {
         confirmPassword: "",
       });
     }
+    return true;
   };
 
   return {

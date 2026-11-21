@@ -14,30 +14,16 @@ import { mockGuides } from "@/features/admin/guias/guideServices";
 
 const STATUS_FILTER_OPTIONS = SALIDA_STATUS_OPTIONS;
 
-const GUIA_FILTER_OPTIONS = [
-    { value: "all", label: "Todos los guías" },
-    ...(Array.isArray(mockGuides)
-        ? mockGuides.map((g) => ({
-              value: String(g.id_guia ?? g.id),
-              label: g.nombre ?? g.name,
-          }))
-        : []),
-];
-
-const TOUR_FILTER_OPTIONS = [
-    { value: "all", label: "Todos los tours" },
-    ...(Array.isArray(mockTours)
-        ? mockTours.map((t) => ({
-              value: String(t.id_tour ?? t.id),
-              label: t.nombre ?? t.name,
-          }))
-        : []),
-];
-
 export function GroupsFilters({ filters, setFilters, onClear }) {
     const allStatuses = STATUS_FILTER_OPTIONS;
-    const allGuides = GUIA_FILTER_OPTIONS;
-    const allTours = TOUR_FILTER_OPTIONS;
+    const allGuides = [
+        { value: "all", label: "Todos los guías" },
+        ...mockGuides.map((guide) => ({ value: String(guide.id_guia ?? guide.id), label: [guide.firstName, guide.lastName].filter(Boolean).join(" ") || guide.nombre || guide.name || "Guía" })),
+    ];
+    const allTours = [
+        { value: "all", label: "Todos los tours" },
+        ...mockTours.map((tour) => ({ value: String(tour.id_tour ?? tour.id), label: tour.nombre ?? tour.name })),
+    ];
 
     return (
         <Card>

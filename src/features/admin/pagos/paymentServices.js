@@ -1,10 +1,9 @@
 import { METODO_PAGO_OPTIONS, ESTADO_VENTA_OPTIONS } from "@/shared/constants/dbEnums.js";
 import { mockReservas, mockClientes, mockTours } from "@/features/admin/reservas/bookingServices";
+import { api, isApiConfigured } from "@/shared/lib/api";
 
-const IMPUESTO_PORCENTAJE = 0.19;
-
-function withMockDelay(data, delayMs = 350) {
-  return new Promise((resolve) => setTimeout(() => resolve(data), delayMs));
+function withMockDelay(data, _delayMs = 0) {
+  return Promise.resolve(data);
 }
 
 export const metodosPagoCatalogo = METODO_PAGO_OPTIONS.map((o) => ({
@@ -162,7 +161,17 @@ export const emptyAbonoForm = {
 };
 
 function enriquecerVenta(v) {
-  const reserva = mockReservasParaVentas.find((r) => r.id_reserva === v.id_reserva) ?? null;
+  const relation = v.reservas ?? v.reserva;
+  const nestedClient = relation?.turistas?.usuarios;
+  const nestedDeparture = relation?.salidas_tour;
+  const reserva = relation ? {
+    ...relation,
+    id_reserva: v.id_reserva,
+    codigo_reserva: relation.codigo_reserva ?? "",
+    cliente_nombre: [nestedClient?.nombre, nestedClient?.apellido].filter(Boolean).join(" "),
+    tour_nombre: nestedDeparture?.tours?.nombre ?? "",
+    fecha_salida: nestedDeparture?.fecha_salida ?? "",
+  } : mockReservasParaVentas.find((r) => r.id_reserva === v.id_reserva) ?? null;
   return {
     ...v,
     reserva,
@@ -175,7 +184,7 @@ function enriquecerVenta(v) {
 
 function calcularSumaAbonos(idVenta) {
   return mockAbonos
-    .filter((a) => a.id_venta === idVenta)
+    .filter((a) => Number(a.id_venta) === Number(idVenta))
     .reduce((s, a) => s + Number(a.monto ?? 0), 0);
 }
 
@@ -198,17 +207,23 @@ function recalcularEstadoVenta(idVenta) {
 
 export const ventaServices = {
   async getVentas() {
+    if (isApiConfigured) return (await api.get("/sales")).map(ventaASalesAntiguo);
     const ventas = mockVentas.map((v) => enriquecerVenta(v));
     return withMockDelay([...ventas]);
   },
 
   async getVentaById(id_venta) {
+    if (isApiConfigured) return ventaASalesAntiguo(await api.get(`/sales/${id_venta}`));
     const venta = mockVentas.find((v) => v.id_venta === id_venta);
     if (!venta) return withMockDelay(null);
     return withMockDelay(enriquecerVenta(venta));
   },
 
   async createVenta(payload) {
+    if (isApiConfigured) {
+      const created = await api.post("/sales", payload);
+      return ventaASalesAntiguo(await api.get(`/sales/${created.id_venta}`));
+    }
     const existe = mockVentas.some((v) => v.id_reserva === payload.id_reserva);
     if (existe) {
       return withMockDelay(Promise.reject(new Error("Ya existe una venta para esta reserva (1:1 UNIQUE).")));
@@ -230,6 +245,10 @@ export const ventaServices = {
   },
 
   async updateVenta(id_venta, payload) {
+    if (isApiConfigured) {
+      await api.put(`/sales/${id_venta}`, payload);
+      return ventaASalesAntiguo(await api.get(`/sales/${id_venta}`));
+    }
     const idx = mockVentas.findIndex((v) => v.id_venta === id_venta);
     if (idx === -1) return withMockDelay(null);
     mockVentas[idx] = {
@@ -247,6 +266,10 @@ export const ventaServices = {
   },
 
   async deleteVenta(id_venta) {
+    if (isApiConfigured) {
+      await api.delete(`/sales/${id_venta}`);
+      return true;
+    }
     const tieneAbonos = mockAbonos.some((a) => a.id_venta === id_venta);
     if (tieneAbonos) {
       return withMockDelay(Promise.reject(new Error("No se puede eliminar la venta: tiene abonos asociados (ON DELETE RESTRICT).")));
@@ -257,8 +280,16 @@ export const ventaServices = {
     return withMockDelay(true);
   },
 
-  computeImpuestos(subtotal, porcentaje = IMPUESTO_PORCENTAJE) {
-    return Math.round(Number(subtotal ?? 0) * porcentaje * 100) / 100;
+  computeDescuento(subtotal, porcentaje) {
+    return Math.round(Number(subtotal ?? 0) * Number(porcentaje ?? 0)) / 100;
+  },
+
+  computeTotalFromDiscountPercent({ subtotal, impuestos, descuentoPorcentaje }) {
+    return this.computeTotal({
+      subtotal,
+      impuestos,
+      descuento: this.computeDescuento(subtotal, descuentoPorcentaje),
+    });
   },
 
   computeTotal({ subtotal, impuestos, descuento }) {
@@ -312,6 +343,7 @@ export const ventaServices = {
 
 export const abonoServices = {
   async getAbonosByVenta(id_venta) {
+    if (isApiConfigured) return (await api.get("/payments")).filter((item) => Number(item.id_venta) === Number(id_venta)).map(mapAbonoFromApi);
     const abonos = mockAbonos
       .filter((a) => a.id_venta === id_venta)
       .map((a) => ({
@@ -322,6 +354,11 @@ export const abonoServices = {
   },
 
   async getAllAbonosConVenta() {
+    if (isApiConfigured) {
+      const rows = await api.get("/payments");
+      mockAbonos.splice(0, mockAbonos.length, ...rows);
+      return rows.map(mapAbonoFromApi);
+    }
     const result = [];
     mockAbonos.forEach((a) => {
       const venta = mockVentas.find((v) => v.id_venta === a.id_venta);
@@ -341,6 +378,10 @@ export const abonoServices = {
   },
 
   async createAbono(payload) {
+    if (isApiConfigured) {
+      const created = await api.post("/payments", payload);
+      return mapAbonoFromApi(created);
+    }
     const nuevo = {
       id_abono: nextAbonoId++,
       id_venta: Number(payload.id_venta),
@@ -360,6 +401,11 @@ export const abonoServices = {
   },
 
   async updateAbono(id_abono, payload) {
+    if (isApiConfigured) {
+      const { id_abono: _idAbono, ...values } = payload;
+      const updated = await api.put(`/payments/${id_abono}`, values);
+      return mapAbonoFromApi(updated);
+    }
     const idx = mockAbonos.findIndex((a) => a.id_abono === id_abono);
     if (idx === -1) return withMockDelay(null);
     const idVenta = payload.id_venta != null ? Number(payload.id_venta) : mockAbonos[idx].id_venta;
@@ -382,7 +428,16 @@ export const abonoServices = {
     });
   },
 
+  async uploadComprobante(id_abono, file) {
+    if (!isApiConfigured) throw new Error("La carga de fotos requiere la conexión con la API.");
+    return api.postFile(`/payments/${id_abono}/comprobante`, file);
+  },
+
   async deleteAbono(id_abono) {
+    if (isApiConfigured) {
+      await api.delete(`/payments/${id_abono}`);
+      return true;
+    }
     const idx = mockAbonos.findIndex((a) => a.id_abono === id_abono);
     if (idx === -1) return withMockDelay(false);
     const idVenta = mockAbonos[idx].id_venta;
@@ -475,35 +530,115 @@ export const emptyPaymentForm = {
 };
 
 function ventaASalesAntiguo(v) {
-  const reserva = v.reserva ?? mockReservasParaVentas.find((r) => r.id_reserva === v.id_reserva) ?? null;
+  const relation = v.reservas ?? v.reserva;
+  const nestedClient = relation?.turistas?.usuarios;
+  const nestedDeparture = relation?.salidas_tour;
+  const reserva = relation ? {
+    ...relation,
+    cliente_nombre: [nestedClient?.nombre, nestedClient?.apellido].filter(Boolean).join(" "),
+    tour_nombre: nestedDeparture?.tours?.nombre ?? "",
+    fecha_salida: nestedDeparture?.fecha_salida ?? "",
+  } : mockReservasParaVentas.find((r) => Number(r.id_reserva) === Number(v.id_reserva)) ?? null;
   const statusMap = { PENDIENTE: "pending", PARCIAL: "partial", PAGADA: "paid", CANCELADA: "cancelled" };
-  const abonosV = mockAbonos.filter((a) => a.id_venta === v.id_venta);
-  const primerMetodo = metodosPagoCatalogo.find((m) => m.id_metodo_pago === abonosV[0]?.id_metodo_pago);
+  const abonosV = Array.isArray(v.abonos) ? v.abonos : mockAbonos.filter((a) => Number(a.id_venta) === Number(v.id_venta));
+  const primerMetodo = abonosV[0]?.metodo_pago || metodosPagoCatalogo.find((m) => Number(m.id_metodo_pago) === Number(abonosV[0]?.id_metodo_pago))?.nombre;
+  const clienteNombre = v.cliente_nombre || reserva?.cliente_nombre || "";
+  const tourNombre = v.tour_nombre || reserva?.tour_nombre || "";
+  const codigoReserva = v.codigo_reserva || reserva?.codigo_reserva || "";
+  const subtotalNum = Number(v.subtotal ?? v.reserva_subtotal ?? v.reserva_total ?? 0);
+  const discountNum = Number(v.descuento ?? v.reserva_descuento ?? 0);
+  const totalNum = Number(v.total ?? v.reserva_total ?? 0);
+  const abonadoAcumulado = abonosV.reduce((s, a) => s + Number(a.monto ?? 0), 0);
   return {
     id: v.id_venta,
-    invoice: v.numero_venta,
-    client: reserva?.cliente_nombre ?? "",
-    tour: reserva?.tour_nombre ?? "",
-    date: v.fecha_venta,
-    subtotal: v.subtotal,
-    discount: v.descuento,
-    commission: Math.round(Number(v.subtotal ?? 0) * 0.06),
-    total: v.total,
+    invoice: v.numero_venta ?? "",
+    client: clienteNombre,
+    tour: tourNombre,
+    date: String(v.fecha_venta ?? "").slice(0, 10),
+    subtotal: subtotalNum,
+    impuestos: Number(v.impuestos ?? 0),
+    discount: discountNum,
+    commission: Math.round(subtotalNum * 0.06),
+    total: totalNum,
+    paidAmount: abonadoAcumulado,
+    pendingAmount: Math.max(0, totalNum - abonadoAcumulado),
+    tour_precio_base: Number(v.tour_precio_base ?? v.reserva_precio_unitario ?? 0),
+    reserva_subtotal: Number(v.reserva_subtotal ?? subtotalNum),
+    reserva_total: Number(v.reserva_total ?? totalNum),
     status: statusMap[v.estado] ?? "pending",
-    paymentMethod: primerMetodo?.nombre ?? "Tarjeta",
+    paymentMethod: primerMetodo || "Efectivo",
     payments: abonosV.map((a) => ({
       id: a.id_abono,
-      date: a.fecha_abono,
-      amount: a.monto,
-      method: metodosPagoCatalogo.find((m) => m.id_metodo_pago === a.id_metodo_pago)?.nombre ?? "",
+      date: String(a.fecha_abono ?? "").slice(0, 10),
+      amount: Number(a.monto ?? 0),
+      method: a.metodo_pago || a.metodos_pago?.nombre || metodosPagoCatalogo.find((m) => Number(m.id_metodo_pago) === Number(a.id_metodo_pago))?.nombre || "",
       status: "completed",
       reference: a.referencia ?? "",
     })),
+    abonos: abonosV,
     id_venta: v.id_venta,
-    numero_venta: v.numero_venta,
-    estado: v.estado,
-    codigo_reserva: reserva?.codigo_reserva ?? "",
+    numero_venta: v.numero_venta ?? "",
+    estado: v.estado ?? "PENDIENTE",
+    codigo_reserva: codigoReserva,
+    cliente_nombre: clienteNombre,
+    tour_nombre: tourNombre,
     id_reserva: v.id_reserva,
+    observaciones: v.observaciones ?? "",
+  };
+}
+
+function mapAbonoFromApi(abono) {
+  const sale = abono.ventas ?? {};
+  const reservation = sale.reservas ?? {};
+  const user = reservation.turistas?.usuarios ?? {};
+  const tour = reservation.salidas_tour?.tours ?? {};
+  const nestedClient = [user.nombre, user.apellido].filter(Boolean).join(" ");
+  const metodoPago = abono.metodo_pago || abono.metodos_pago?.nombre || metodosPagoCatalogo.find((m) => Number(m.id_metodo_pago) === Number(abono.id_metodo_pago))?.nombre || "";
+  const numeroVenta = abono.numero_venta || sale.numero_venta || "";
+  const clienteNombre = abono.cliente_nombre || nestedClient || "";
+  const tourNombre = abono.tour_nombre || tour.nombre || "";
+  const codigoReserva = abono.codigo_reserva || reservation.codigo_reserva || "";
+  const ventaTotal = Number(abono.venta_total ?? sale.total ?? 0);
+  const fechaAbono = String(abono.fecha_abono ?? "").slice(0, 10);
+  const siblings = mockAbonos
+    .filter((a) => Number(a.id_venta) === Number(abono.id_venta))
+    .map((a) => ({
+      id: a.id_abono ?? a.id,
+      date: String(a.fecha_abono ?? a.date ?? "").slice(0, 10),
+      amount: Number(a.monto ?? a.amount ?? 0),
+      method: a.metodo_pago || metodosPagoCatalogo.find((m) => Number(m.id_metodo_pago) === Number(a.id_metodo_pago))?.nombre || "",
+      status: "completed",
+      reference: a.referencia ?? a.reference ?? "",
+    }));
+  return {
+    ...abono,
+    id: abono.id_abono,
+    saleId: abono.id_venta,
+    date: fechaAbono,
+    fecha_abono: fechaAbono,
+    amount: Number(abono.monto ?? 0),
+    monto: Number(abono.monto ?? 0),
+    method: metodoPago,
+    status: "completed",
+    reference: abono.referencia ?? "",
+    invoice: numeroVenta,
+    client: clienteNombre,
+    tour: tourNombre,
+    saleTotal: ventaTotal,
+    venta_total: ventaTotal,
+    numero_venta: numeroVenta,
+    codigo_reserva: codigoReserva,
+    cliente_nombre: clienteNombre,
+    tour_nombre: tourNombre,
+    metodo_pago: metodoPago,
+    payments: siblings.length > 0 ? siblings : [{
+      id: abono.id_abono,
+      date: fechaAbono,
+      amount: Number(abono.monto ?? 0),
+      method: metodoPago,
+      status: "completed",
+      reference: abono.referencia ?? "",
+    }],
   };
 }
 
@@ -536,6 +671,60 @@ export function buildPaymentsView(ventasONombresAntiguos) {
   return result;
 }
 
+export const reservaVentaOptions = mockReservasParaVentas.map((reservation) => ({
+  value: String(reservation.id_reserva),
+  label: `#${reservation.codigo_reserva} · ${reservation.cliente_nombre} · ${reservation.tour_nombre} · ${reservation.fecha_salida || "Sin fecha"}`,
+}));
+export const ventaAbonoOptions = mockVentas.map((sale) => ({
+  value: String(sale.id_venta),
+  label: `${sale.numero_venta} · ${mockReservasParaVentas.find((item) => item.id_reserva === sale.id_reserva)?.cliente_nombre ?? "S/N"} · $${Number(sale.total ?? 0).toLocaleString()}`,
+  total: Number(sale.total ?? 0),
+}));
+
+export async function refreshPaymentCatalogs() {
+  if (!isApiConfigured) return;
+  const [bookings, sales, payments, methods] = await Promise.all([
+    api.get("/bookings"), api.get("/sales"), api.get("/payments"), api.get("/payment-methods"),
+  ]);
+  const reservations = bookings.map((booking) => {
+    const user = booking.turistas?.usuarios ?? {};
+    const departure = booking.salidas_tour ?? {};
+    const pax = Number(booking.cantidad_adultos ?? 0) + Number(booking.cantidad_ninos ?? 0);
+    return {
+      ...booking,
+      cliente_nombre: booking.turista_nombre || [user.nombre, user.apellido].filter(Boolean).join(" ") || "Cliente",
+      tour_nombre: booking.salida_tour_nombre || departure.tours?.nombre || "",
+      fecha_salida: String(booking.salida_fecha || departure.fecha_salida || "").slice(0, 10),
+      cantidad_personas: pax,
+      precio_unitario: Number(booking.precio_unitario ?? 0),
+      subtotal: Number(booking.subtotal ?? booking.total ?? 0),
+      descuento: Number(booking.descuento ?? 0),
+      total: Number(booking.total ?? booking.subtotal ?? 0),
+    };
+  });
+  mockReservasParaVentas.splice(0, mockReservasParaVentas.length, ...reservations);
+  mockVentas.splice(0, mockVentas.length, ...sales);
+  mockAbonos.splice(0, mockAbonos.length, ...payments);
+  metodosPagoCatalogo.splice(0, metodosPagoCatalogo.length, ...methods.map((method) => ({
+    id_metodo_pago: method.id_metodo_pago,
+    codigo: String(method.nombre).toUpperCase().replaceAll(" ", "_"),
+    nombre: method.nombre,
+  })));
+  reservaVentaOptions.splice(0, reservaVentaOptions.length, ...reservations.map((reservation) => ({
+    value: String(reservation.id_reserva),
+    label: `#${reservation.codigo_reserva} · ${reservation.cliente_nombre} · ${reservation.tour_nombre} · $${Number(reservation.total ?? reservation.subtotal ?? 0).toLocaleString("es-CO")}`,
+  })));
+  ventaAbonoOptions.splice(0, ventaAbonoOptions.length, ...sales.map((sale) => {
+    const reservation = reservations.find((item) => Number(item.id_reserva) === Number(sale.id_reserva));
+    const cliente = sale.cliente_nombre || reservation?.cliente_nombre || "S/N";
+    return {
+      value: String(sale.id_venta),
+      label: `${sale.numero_venta} · ${cliente} · $${Number(sale.total ?? 0).toLocaleString()}`,
+      total: Number(sale.total ?? 0),
+    };
+  }));
+}
+
 const originalComputeSalesStats = ventaServices.computeSalesStats;
 const originalComputePaymentsStats = abonoServices.computeAbonosStats;
 const originalExportSalesCSV = ventaServices.exportVentasCSV;
@@ -561,14 +750,27 @@ abonoServices.computeAbonosStats = function (payments, filteredCount) {
     const collected = payments
       .filter((p) => p.status === "completed")
       .reduce((s, p) => s + Number(p.amount ?? 0), 0);
-    const pending = payments
-      .filter((p) => p.status === "pending" || p.status === "partial")
-      .reduce((s, p) => s + Number(p.amount ?? 0), 0);
+    // Calcular el saldo pendiente real sumando los saldos de las ventas asociadas
+    const saleTotalsById = new Map();
+    const salePaidById = new Map();
+    payments.forEach((p) => {
+      const sid = Number(p.saleId ?? p.id_venta ?? 0);
+      if (!sid) return;
+      saleTotalsById.set(sid, Math.max(saleTotalsById.get(sid) ?? 0, Number(p.saleTotal ?? p.venta_total ?? 0)));
+      if (p.status === "completed") {
+        salePaidById.set(sid, (salePaidById.get(sid) ?? 0) + Number(p.amount ?? p.monto ?? 0));
+      }
+    });
+    let pending = 0;
+    saleTotalsById.forEach((total, sid) => {
+      const paid = salePaidById.get(sid) ?? 0;
+      pending += Math.max(0, total - paid);
+    });
     return {
       total: payments.length,
       completed: payments.filter((p) => p.status === "completed").length,
-      collected: `$${collected.toLocaleString()}`,
-      pending: `$${pending.toLocaleString()}`,
+      collected: `$${collected.toLocaleString("es-CO")}`,
+      pending: `$${pending.toLocaleString("es-CO")}`,
       filtered: filteredCount ?? 0,
     };
   }

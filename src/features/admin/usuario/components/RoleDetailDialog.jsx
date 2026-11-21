@@ -42,9 +42,7 @@ function getAccessLevelValue(role, coverage) {
 
 export function RoleDetailDialog({ open, onOpenChange, role, onEdit }) {
     const [searchTerm, setSearchTerm] = useState("");
-    if (!role)
-        return null;
-    const selectedPermissionIds = (role.permisosIds ?? role.permisos_ids ?? []).map((id) => Number(id));
+    const selectedPermissionIds = (role?.permisosIds ?? role?.permisos_ids ?? []).map((id) => Number(id));
     const permissionsByModule = useMemo(() => {
         return PERMISSIONS_MATRIX.map((row) => {
             const actions = ACTION_COLUMNS.map((column) => {
@@ -93,7 +91,9 @@ export function RoleDetailDialog({ open, onOpenChange, role, onEdit }) {
     const coverage = totalAvailablePermissions > 0 ? selectedPermissionIds.length / totalAvailablePermissions : 0;
     const accessCoverageLabel = getAccessCoverageLabel(coverage);
     const accessLevelValue = getAccessLevelValue(role, coverage);
-    const assignedUsers = role.usuarios_asignados ?? role.usersCount ?? 0;
+    const assignedUsers = role?.usuarios_asignados ?? role?.usersCount ?? 0;
+    if (!role)
+        return null;
     return (<Dialog open={open} onOpenChange={(nextOpen) => {
             if (!nextOpen)
                 setSearchTerm("");

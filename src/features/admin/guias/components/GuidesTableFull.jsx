@@ -55,15 +55,13 @@ export function GuidesTableFull({
                     <SortableHeader field="toursCount">Tours</SortableHeader>
                     <SortableHeader field="rating">Rating</SortableHeader>
                     <SortableHeader field="estado">Estado</SortableHeader>
-                    <SortableHeader field="disponibilidad">Disp.</SortableHeader>
-                    <SortableHeader field="activo">Activo</SortableHeader>
                     <SortableHeader field="joinedAt">Ingreso</SortableHeader>
                     <TableHead>Acciones</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
                 {items.length === 0 ? (
-                    <EmptyState message="No se encontraron guías" colSpan={11} />
+                    <EmptyState message="No se encontraron guías" colSpan={9} />
                 ) : (
                     items.map((guide) => {
                         const stars = guideServices.stars(guide.rating);
@@ -101,32 +99,6 @@ export function GuidesTableFull({
                                         map={estadoUsuarioMap}
                                     />
                                 </TableCell>
-                                <TableCell>
-                                    {guide.disponibilidad ? (
-                                        <div className="flex items-center gap-1 text-success text-xs font-medium">
-                                            <CheckCircle2 className="h-4 w-4" />
-                                            Sí
-                                        </div>
-                                    ) : (
-                                        <div className="flex items-center gap-1 text-muted-foreground text-xs font-medium">
-                                            <XCircle className="h-4 w-4" />
-                                            No
-                                        </div>
-                                    )}
-                                </TableCell>
-                                <TableCell>
-                                    {guide.activo ? (
-                                        <div className="flex items-center gap-1 text-success text-xs font-medium">
-                                            <CheckCircle2 className="h-4 w-4" />
-                                            Sí
-                                        </div>
-                                    ) : (
-                                        <div className="flex items-center gap-1 text-destructive text-xs font-medium">
-                                            <XCircle className="h-4 w-4" />
-                                            No
-                                        </div>
-                                    )}
-                                </TableCell>
                                 <TableCell>{guide.joinedAt}</TableCell>
                                 <TableCell>
                                     <div className="flex gap-1">
@@ -151,20 +123,11 @@ export function GuidesTableFull({
                                         <Button
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() => onToggleDisponibilidad(guide)}
+                                            onClick={() => onToggleActivo(guide)}
                                             style={{ color: "#1b5e20" }}
-                                            title="Alternar disponibilidad"
+                                            title={guide.activo ? "Desactivar guía" : "Activar guía"}
                                         >
                                             <Power className="h-4 w-4" />
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => onToggleActivo(guide)}
-                                            style={{ color: "#6a1b9a" }}
-                                            title="Alternar activo/inactivo"
-                                        >
-                                            <CheckCircle2 className="h-4 w-4" />
                                         </Button>
                                         <Button
                                             variant="ghost"

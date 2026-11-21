@@ -1,5 +1,6 @@
-import { supabase, isSupabaseConfigured, withMockDelay } from "@/shared/lib/supabase.js";
 import { api, isApiConfigured } from "@/shared/lib/api";
+
+const withMockDelay = async (data) => data;
 
 export const USER_ROLE_OPTIONS = [
     { value: "1", label: "Administrador" },
@@ -12,6 +13,29 @@ export const USER_STATUS_OPTIONS = [
     { value: "ACTIVO", label: "Activos" },
     { value: "INACTIVO", label: "Inactivos" },
     { value: "BLOQUEADO", label: "Bloqueados" },
+];
+
+export const USER_DEPARTMENT_OPTIONS = [
+    { value: "Administración", label: "Administración" },
+    { value: "Atención al cliente", label: "Atención al cliente" },
+    { value: "Calidad", label: "Calidad" },
+    { value: "Comercial", label: "Comercial" },
+    { value: "Comunicaciones", label: "Comunicaciones" },
+    { value: "Compras", label: "Compras" },
+    { value: "Contabilidad y finanzas", label: "Contabilidad y finanzas" },
+    { value: "Dirección general", label: "Dirección general" },
+    { value: "Experiencias", label: "Experiencias" },
+    { value: "Guías turísticos", label: "Guías turísticos" },
+    { value: "Logística", label: "Logística" },
+    { value: "Marketing", label: "Marketing" },
+    { value: "Operaciones", label: "Operaciones" },
+    { value: "Producto turístico", label: "Producto turístico" },
+    { value: "Recursos Humanos", label: "Recursos Humanos" },
+    { value: "Reservas", label: "Reservas" },
+    { value: "Seguridad y salud en el trabajo", label: "Seguridad y salud en el trabajo" },
+    { value: "Servicio al cliente", label: "Servicio al cliente" },
+    { value: "Tecnología", label: "Tecnología" },
+    { value: "Ventas", label: "Ventas" },
 ];
 
 export const ALL_PERMISSIONS = [
@@ -91,6 +115,7 @@ export const mockRoles = [
 ];
 
 export const emptyUserForm = {
+    cedula: "",
     firstName: "",
     lastName: "",
     correo: "",
@@ -99,8 +124,6 @@ export const emptyUserForm = {
     estado: "ACTIVO",
     cargo: "",
     departamento: "",
-    direccion: "",
-    password: "",
 };
 
 export const emptyRoleForm = {
@@ -120,7 +143,8 @@ function mapUserRoles(roles) {
 
 function normalizeUserFromDb(u) {
     return {
-        id: u.id,
+        id: u.id ?? u.id_usuario,
+        cedula: u.cedula ?? "",
         nombre: u.nombre ?? u.firstName ?? "",
         apellido: u.apellido ?? u.lastName ?? "",
         correo: u.correo ?? u.email ?? "",
@@ -138,7 +162,7 @@ function normalizeUserFromDb(u) {
 
 function normalizeRoleFromDb(r) {
     return {
-        id: r.id,
+        id: r.id ?? r.id_rol,
         nombre: r.nombre ?? "",
         descripcion: r.descripcion ?? "",
         activo: typeof r.activo === "boolean" ? r.activo : r.status === "active" ? true : false,
@@ -151,8 +175,18 @@ function normalizeRoleFromDb(r) {
 function getPermissionKeysByIds(ids) {
     if (!ids || !Array.isArray(ids)) return [];
     return ids
-        .map((id) => ALL_PERMISSIONS.find((p) => p.id === Number(id))?.key)
+        .map((id) => ALL_PERMISSIONS.find((permission) => permission.id === Number(id))?.label)
         .filter(Boolean);
+}
+
+export async function refreshPermissionCatalog() {
+    if (!isApiConfigured) return;
+    const permissions = await api.get("/permissions");
+    ALL_PERMISSIONS.splice(0, ALL_PERMISSIONS.length, ...permissions.map((permission) => ({
+        id: Number(permission.id_permiso ?? permission.id),
+        key: permission.nombre.toLowerCase(),
+        label: permission.descripcion || permission.nombre,
+    })));
 }
 
 export const userServices = {
@@ -207,7 +241,7 @@ export const userServices = {
     },
 
     exportCSV(users) {
-        const headers = ["ID", "Nombre", "Apellido", "Email", "Teléfono", "Roles", "Estado", "Departamento", "Fecha Creación"];
+        const headers = ["ID", "Nombre", "Apellido", "Email", "Teléfono", "Roles", "Estado", "Área de trabajo", "Fecha Creación"];
         const csv = [
             headers.join(","),
             ...users.map((user) => [
@@ -238,44 +272,29 @@ export const userServices = {
                 id: user.id_usuario,
                 creado_en: user.fecha_creacion,
                 ultimo_login: user.ultimo_acceso,
-                roles: (user.roles || []).map((nombre, index) => ({ id: index + 1, nombre })),
+                rol_ids: user.rol_ids ?? [],
+                roles: (user.roles || []).map((nombre, index) => ({ id: user.rol_ids?.[index], nombre })),
             }));
-        }
-        if (isSupabaseConfigured && supabase) {
-            const { data, error } = await supabase
-                .from("usuarios")
-                .select(`
-                    id,
-                    nombre,
-                    apellido,
-                    correo,
-                    telefono,
-                    estado,
-                    cargo,
-                    departamento,
-                    direccion,
-                    creado_en,
-                    ultimo_login,
-                    usuario_roles (
-                        rol:roles(id, nombre)
-                    )
-                `)
-                .order("creado_en", { ascending: false });
-            if (error) throw error;
-            return (data || []).map((u) => {
-                const rolesMapped = (u.usuario_roles || []).map((ur) => ur.rol).filter(Boolean);
-                return normalizeUserFromDb({
-                    ...u,
-                    rol_ids: rolesMapped.map((r) => r.id),
-                    roles: rolesMapped,
-                });
-            });
         }
         return withMockDelay(mockUsers.map(normalizeUserFromDb), 500);
     },
 
     async createUser(payload) {
         const { rol_ids, password, ...userData } = payload;
+        if (isApiConfigured) {
+            const created = await api.post("/users", {
+                cedula: userData.cedula,
+                nombre: userData.nombre ?? userData.firstName,
+                apellido: userData.apellido ?? userData.lastName,
+                correo: userData.correo,
+                telefono: userData.telefono,
+                estado: userData.estado,
+                cargo: userData.cargo,
+                departamento: userData.departamento,
+                rol_ids: rol_ids ?? payload.rolIds ?? (payload.rolId ? [payload.rolId] : []),
+            });
+            return normalizeUserFromDb({ ...created, id: created.id_usuario, creado_en: created.fecha_creacion, roles: (created.roles || []).map((nombre, index) => ({ id: created.rol_ids?.[index], nombre })) });
+        }
         const cleanUserData = {
             nombre: userData.nombre,
             apellido: userData.apellido,
@@ -287,30 +306,6 @@ export const userServices = {
             direccion: userData.direccion || null,
             contrasena_hash: password || "mock_hash_temporal",
         };
-        if (isSupabaseConfigured && supabase) {
-            const { data: userResult, error: userError } = await supabase
-                .from("usuarios")
-                .insert(cleanUserData)
-                .select()
-                .single();
-            if (userError) throw userError;
-            if (rol_ids && rol_ids.length > 0) {
-                const userRoles = rol_ids.map((rolId) => ({
-                    usuario_id: userResult.id,
-                    rol_id: Number(rolId),
-                }));
-                const { error: rolesError } = await supabase
-                    .from("usuario_roles")
-                    .insert(userRoles);
-                if (rolesError) throw rolesError;
-            }
-            return normalizeUserFromDb({
-                ...userResult,
-                rol_ids,
-                roles: rol_ids.map((id) => ({ id, nombre: ROLE_NAMES_BY_ID[id] || "Rol" })),
-            });
-        }
-        await new Promise((r) => setTimeout(r, 400));
         const newId = Math.max(...mockUsers.map((u) => u.id), 0) + 1;
         const newUser = normalizeUserFromDb({
             id: newId,
@@ -326,6 +321,20 @@ export const userServices = {
 
     async updateUser(userId, payload) {
         const { rol_ids, password, ...userData } = payload;
+        if (isApiConfigured) {
+            const updated = await api.put(`/users/${userId}`, {
+                cedula: userData.cedula,
+                nombre: userData.nombre ?? userData.firstName,
+                apellido: userData.apellido ?? userData.lastName,
+                correo: userData.correo,
+                telefono: userData.telefono,
+                estado: userData.estado,
+                cargo: userData.cargo,
+                departamento: userData.departamento,
+                rol_ids: rol_ids ?? payload.rolIds ?? (payload.rolId ? [payload.rolId] : undefined),
+            });
+            return normalizeUserFromDb({ ...updated, id: updated.id_usuario, creado_en: updated.fecha_creacion, roles: (updated.roles || []).map((nombre, index) => ({ id: updated.rol_ids?.[index], nombre })) });
+        }
         const cleanUserData = {
             nombre: userData.nombre,
             apellido: userData.apellido,
@@ -339,38 +348,6 @@ export const userServices = {
         if (password) {
             cleanUserData.contrasena_hash = password;
         }
-        if (isSupabaseConfigured && supabase) {
-            const { data: userResult, error: userError } = await supabase
-                .from("usuarios")
-                .update(cleanUserData)
-                .eq("id", userId)
-                .select()
-                .single();
-            if (userError) throw userError;
-            if (rol_ids) {
-                const { error: delError } = await supabase
-                    .from("usuario_roles")
-                    .delete()
-                    .eq("usuario_id", userId);
-                if (delError) throw delError;
-                if (rol_ids.length > 0) {
-                    const userRoles = rol_ids.map((rolId) => ({
-                        usuario_id: userId,
-                        rol_id: Number(rolId),
-                    }));
-                    const { error: insError } = await supabase
-                        .from("usuario_roles")
-                        .insert(userRoles);
-                    if (insError) throw insError;
-                }
-            }
-            return normalizeUserFromDb({
-                ...userResult,
-                rol_ids: rol_ids || [],
-                roles: (rol_ids || []).map((id) => ({ id, nombre: ROLE_NAMES_BY_ID[id] || "Rol" })),
-            });
-        }
-        await new Promise((r) => setTimeout(r, 300));
         const idx = mockUsers.findIndex((u) => u.id === userId);
         if (idx < 0) throw new Error("Usuario no encontrado");
         const updated = normalizeUserFromDb({
@@ -384,20 +361,10 @@ export const userServices = {
     },
 
     async deleteUser(userId) {
-        if (isSupabaseConfigured && supabase) {
-            const { error: rolesError } = await supabase
-                .from("usuario_roles")
-                .delete()
-                .eq("usuario_id", userId);
-            if (rolesError) throw rolesError;
-            const { error } = await supabase
-                .from("usuarios")
-                .delete()
-                .eq("id", userId);
-            if (error) throw error;
+        if (isApiConfigured) {
+            await api.delete(`/users/${userId}`);
             return true;
         }
-        await new Promise((r) => setTimeout(r, 300));
         const idx = mockUsers.findIndex((u) => u.id === userId);
         if (idx < 0) throw new Error("Usuario no encontrado");
         mockUsers.splice(idx, 1);
@@ -405,22 +372,13 @@ export const userServices = {
     },
 
     async toggleUserStatus(userId) {
-        if (isSupabaseConfigured && supabase) {
-            const { data, error } = await supabase
-                .from("usuarios")
-                .select("estado")
-                .eq("id", userId)
-                .single();
-            if (error) throw error;
-            const nextEstado = data.estado === "ACTIVO" ? "INACTIVO" : "ACTIVO";
-            const { error: updError } = await supabase
-                .from("usuarios")
-                .update({ estado: nextEstado })
-                .eq("id", userId);
-            if (updError) throw updError;
+        if (isApiConfigured) {
+            const user = (await api.get("/users")).find((item) => Number(item.id_usuario) === Number(userId));
+            if (!user) throw new Error("Usuario no encontrado");
+            const nextEstado = user.estado === "ACTIVO" ? "INACTIVO" : "ACTIVO";
+            await api.put(`/users/${userId}`, { estado: nextEstado });
             return nextEstado;
         }
-        await new Promise((r) => setTimeout(r, 200));
         const user = mockUsers.find((u) => u.id === userId);
         if (!user) throw new Error("Usuario no encontrado");
         const current = user.estado ?? user.status ?? "ACTIVO";
@@ -431,26 +389,14 @@ export const userServices = {
     },
 
     async getRoles() {
-        if (isSupabaseConfigured && supabase) {
-            const { data, error } = await supabase
-                .from("roles")
-                .select(`
-                    id,
-                    nombre,
-                    descripcion,
-                    activo,
-                    creado_en,
-                    rol_permisos (
-                        permiso_id
-                    ),
-                    usuarios_asignados:usuario_roles(count)
-                `)
-                .order("nombre", { ascending: true });
-            if (error) throw error;
-            return (data || []).map((r) => normalizeRoleFromDb({
-                ...r,
-                permisos_ids: (r.rol_permisos || []).map((rp) => rp.permiso_id),
-                usuarios_asignados: (r.usuarios_asignados && r.usuarios_asignados[0]?.count) || 0,
+        if (isApiConfigured) {
+            const data = await api.get("/roles");
+            return data.map((role) => normalizeRoleFromDb({
+                ...role,
+                id: role.id_rol,
+                activo: true,
+                permisos_ids: role.permisos_ids ?? [],
+                creado_en: role.fecha_creacion,
             }));
         }
         return withMockDelay(mockRoles.map(normalizeRoleFromDb), 500);
@@ -458,35 +404,15 @@ export const userServices = {
 
     async createRole(payload) {
         const { permisos_ids, ...roleData } = payload;
+        if (isApiConfigured) {
+            const created = await api.post("/roles", { nombre: roleData.nombre, descripcion: roleData.descripcion, permisos_ids: permisos_ids ?? payload.permisosIds ?? [] });
+            return normalizeRoleFromDb({ ...created, id: created.id_rol, activo: true });
+        }
         const cleanRoleData = {
             nombre: roleData.nombre,
             descripcion: roleData.descripcion || null,
             activo: roleData.activo !== false,
         };
-        if (isSupabaseConfigured && supabase) {
-            const { data: roleResult, error: roleError } = await supabase
-                .from("roles")
-                .insert(cleanRoleData)
-                .select()
-                .single();
-            if (roleError) throw roleError;
-            if (permisos_ids && permisos_ids.length > 0) {
-                const rolePerms = permisos_ids.map((permId) => ({
-                    rol_id: roleResult.id,
-                    permiso_id: Number(permId),
-                }));
-                const { error: permsError } = await supabase
-                    .from("rol_permisos")
-                    .insert(rolePerms);
-                if (permsError) throw permsError;
-            }
-            return normalizeRoleFromDb({
-                ...roleResult,
-                permisos_ids,
-                usuarios_asignados: 0,
-            });
-        }
-        await new Promise((r) => setTimeout(r, 400));
         const newId = Math.max(...mockRoles.map((r) => r.id), 0) + 1;
         const newRole = normalizeRoleFromDb({
             id: newId,
@@ -501,48 +427,15 @@ export const userServices = {
 
     async updateRole(roleId, payload) {
         const { permisos_ids, ...roleData } = payload;
+        if (isApiConfigured) {
+            const updated = await api.put(`/roles/${roleId}`, { nombre: roleData.nombre, descripcion: roleData.descripcion, permisos_ids: permisos_ids ?? payload.permisosIds ?? [] });
+            return normalizeRoleFromDb({ ...updated, id: updated.id_rol, activo: true });
+        }
         const cleanRoleData = {
             nombre: roleData.nombre,
             descripcion: roleData.descripcion ?? null,
             activo: roleData.activo,
         };
-        if (isSupabaseConfigured && supabase) {
-            const { data: roleResult, error: roleError } = await supabase
-                .from("roles")
-                .update(cleanRoleData)
-                .eq("id", roleId)
-                .select()
-                .single();
-            if (roleError) throw roleError;
-            if (permisos_ids) {
-                const { error: delError } = await supabase
-                    .from("rol_permisos")
-                    .delete()
-                    .eq("rol_id", roleId);
-                if (delError) throw delError;
-                if (permisos_ids.length > 0) {
-                    const rolePerms = permisos_ids.map((permId) => ({
-                        rol_id: roleId,
-                        permiso_id: Number(permId),
-                    }));
-                    const { error: insError } = await supabase
-                        .from("rol_permisos")
-                        .insert(rolePerms);
-                    if (insError) throw insError;
-                }
-            }
-            const { count, error: cntError } = await supabase
-                .from("usuario_roles")
-                .select("*", { count: "exact", head: true })
-                .eq("rol_id", roleId);
-            if (cntError) throw cntError;
-            return normalizeRoleFromDb({
-                ...roleResult,
-                permisos_ids,
-                usuarios_asignados: count || 0,
-            });
-        }
-        await new Promise((r) => setTimeout(r, 300));
         const idx = mockRoles.findIndex((r) => r.id === roleId);
         if (idx < 0) throw new Error("Rol no encontrado");
         const updated = normalizeRoleFromDb({
@@ -555,25 +448,10 @@ export const userServices = {
     },
 
     async deleteRole(roleId) {
-        if (isSupabaseConfigured && supabase) {
-            const { error: permsError } = await supabase
-                .from("rol_permisos")
-                .delete()
-                .eq("rol_id", roleId);
-            if (permsError) throw permsError;
-            const { error: usersError } = await supabase
-                .from("usuario_roles")
-                .delete()
-                .eq("rol_id", roleId);
-            if (usersError) throw usersError;
-            const { error } = await supabase
-                .from("roles")
-                .delete()
-                .eq("id", roleId);
-            if (error) throw error;
+        if (isApiConfigured) {
+            await api.delete(`/roles/${roleId}`);
             return true;
         }
-        await new Promise((r) => setTimeout(r, 300));
         const idx = mockRoles.findIndex((r) => r.id === roleId);
         if (idx < 0) throw new Error("Rol no encontrado");
         mockRoles.splice(idx, 1);
@@ -581,22 +459,13 @@ export const userServices = {
     },
 
     async toggleRoleActivo(roleId) {
-        if (isSupabaseConfigured && supabase) {
-            const { data, error } = await supabase
-                .from("roles")
-                .select("activo")
-                .eq("id", roleId)
-                .single();
-            if (error) throw error;
-            const nextActivo = !data.activo;
-            const { error: updError } = await supabase
-                .from("roles")
-                .update({ activo: nextActivo })
-                .eq("id", roleId);
-            if (updError) throw updError;
-            return nextActivo;
+        if (isApiConfigured) {
+            const role = (await api.get("/roles")).find((item) => Number(item.id_rol) === Number(roleId));
+            if (!role) throw new Error("Rol no encontrado");
+            const activo = !role.activo;
+            await api.put(`/roles/${roleId}`, { activo });
+            return activo;
         }
-        await new Promise((r) => setTimeout(r, 200));
         const role = mockRoles.find((r) => r.id === roleId);
         if (!role) throw new Error("Rol no encontrado");
         const next = !(role.activo ?? role.status === "active");

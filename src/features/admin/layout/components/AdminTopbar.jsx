@@ -1,10 +1,32 @@
-import { Search, Moon, Sun, Bell, ChevronDown } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Search, Moon, Sun, Bell, ChevronDown, ShieldCheck, Compass, UserCheck } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, } from "@/shared/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/shared/components/ui/avatar";
 import { Badge } from "@/shared/components/ui/badge";
+import { authServices } from "@/features/auth/authServices";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { normalizeUserRole } from "../layoutServices";
+
 export function AdminTopbar({ darkMode, onToggleDarkMode }) {
+  const { user } = useAuth();
+  const [customPhoto, setCustomPhoto] = useState(null);
+  const [customName, setCustomName] = useState(null);
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.detail?.foto_url !== undefined) setCustomPhoto(e.detail.foto_url);
+      if (e.detail?.fullName) setCustomName(e.detail.fullName);
+    };
+    window.addEventListener("artetours:profile-updated", handler);
+    return () => window.removeEventListener("artetours:profile-updated", handler);
+  }, []);
+
+  const displayName = customName || [user?.nombre, user?.apellido].filter(Boolean).join(" ") || "Usuario";
+  const displayRole = normalizeUserRole(user);
+  const initials = displayName.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
+  const avatarSrc = customPhoto !== null ? customPhoto : (user?.foto_url || "");
     return (<header className="sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur-sm">
       <div className="flex items-center justify-between px-6 py-4">
         <div className="flex items-center gap-4 flex-1 max-w-xl">
@@ -56,21 +78,39 @@ export function AdminTopbar({ darkMode, onToggleDarkMode }) {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="gap-2">
                 <Avatar className="h-8 w-8">
+                  {avatarSrc ? <AvatarImage src={avatarSrc} alt={displayName} className="object-cover" /> : null}
                   <AvatarFallback className="bg-primary text-primary-foreground">
-                    JD
+                    {initials}
                   </AvatarFallback>
                 </Avatar>
-                <span className="hidden md:inline">Admin</span>
+                <span className="hidden md:inline">{displayRole}</span>
                 <ChevronDown className="h-4 w-4"/>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Mi Cuenta</DropdownMenuLabel>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Mi Cuenta ({displayRole})</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>Perfil</DropdownMenuItem>
-              <DropdownMenuItem>Configuración</DropdownMenuItem>
+              <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
+                Cambiar vista de Rol:
+              </DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => void authServices.quickLoginByRole("ADMINISTRADOR")}>
+                <ShieldCheck className="mr-2 h-4 w-4 text-primary" />
+                <span>Ver como Administrador</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void authServices.quickLoginByRole("GUIA")}>
+                <Compass className="mr-2 h-4 w-4 text-emerald-600" />
+                <span>Ver como Guía</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void authServices.quickLoginByRole("TURISTA")}>
+                <UserCheck className="mr-2 h-4 w-4 text-amber-600" />
+                <span>Ver como Turista</span>
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-destructive" onClick={() => (window.location.href = "/")}>
+              <DropdownMenuItem onClick={() => window.location.assign("/dashboard/settings")}>
+                Configuración
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-destructive" onClick={() => void authServices.logout()}>
                 Cerrar Sesión
               </DropdownMenuItem>
             </DropdownMenuContent>

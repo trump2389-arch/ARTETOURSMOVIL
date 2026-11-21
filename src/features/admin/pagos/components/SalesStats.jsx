@@ -77,11 +77,14 @@ export function SaleDetailDialog({ open, onOpenChange, sale }) {
           <div><Label className="text-xs text-muted-foreground">Comisión</Label><Input disabled value={`$${sale.commission.toLocaleString()}`}/></div>
         </div>
         <div className="border-t pt-4 space-y-2">
-          <Label>Desglose</Label>
+          <Label>Desglose financiero</Label>
           <div className="rounded-lg border divide-y">
-            <div className="flex justify-between p-3 text-sm"><span className="text-muted-foreground">Subtotal</span><span>${sale.subtotal.toLocaleString()}</span></div>
-            <div className="flex justify-between p-3 text-sm"><span className="text-muted-foreground">Descuento</span><span className="text-success">-${sale.discount.toLocaleString()}</span></div>
-            <div className="flex justify-between p-3 font-semibold bg-muted/40"><span>Total</span><span>${sale.total.toLocaleString()}</span></div>
+            <div className="flex justify-between p-3 text-sm"><span className="text-muted-foreground">Precio del Tour / Subtotal</span><span>${Number(sale.subtotal ?? 0).toLocaleString("es-CO")}</span></div>
+            <div className="flex justify-between p-3 text-sm"><span className="text-muted-foreground">Descuento</span><span className="text-success">-${Number(sale.discount ?? 0).toLocaleString("es-CO")}</span></div>
+            <div className="flex justify-between p-3 text-sm"><span className="text-muted-foreground">Impuestos aplicables</span><span>${Number(sale.impuestos ?? 0).toLocaleString("es-CO")}</span></div>
+            <div className="flex justify-between p-3 font-semibold bg-muted/30"><span>Total Venta</span><span>${Number(sale.total ?? 0).toLocaleString("es-CO")}</span></div>
+            <div className="flex justify-between p-3 text-sm text-emerald-700 font-medium"><span>Total Abonado</span><span>${Number(sale.paidAmount ?? 0).toLocaleString("es-CO")}</span></div>
+            <div className="flex justify-between p-3 text-sm text-amber-700 font-semibold"><span>Saldo Pendiente</span><span>${Number(sale.pendingAmount ?? 0).toLocaleString("es-CO")}</span></div>
           </div>
         </div>
         <div className="border-t pt-4 space-y-2">

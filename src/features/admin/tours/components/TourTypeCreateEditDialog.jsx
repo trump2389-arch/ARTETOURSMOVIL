@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -14,15 +14,36 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { Switch } from "@/shared/components/ui/switch";
 import { Button } from "@/shared/components/ui/button";
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/shared/components/ui/select";
+import {
     Form,
     FormControl,
-    FormDescription,
     FormField,
     FormItem,
     FormLabel,
+    FormDescription,
     FormMessage,
 } from "@/shared/components/ui/form";
+import { ArrowLeft, Plus } from "lucide-react";
 import { tourTypeSchema } from "../validations/tourValidation";
+import { mockCategoriasTour } from "../tourServices";
+
+const CREATE_NEW_OPTION = "__CREATE_NEW_CATEGORY__";
+
+const MAIN_CATEGORIES = [
+    { nombre: "Cultura", descripcion: "Experiencias culturales y expresiones tradicionales" },
+    { nombre: "Historia", descripcion: "Recorridos por lugares históricos" },
+    { nombre: "Gastronomía", descripcion: "Experiencias gastronómicas" },
+    { nombre: "Aventura", descripcion: "Actividades de aventura y naturaleza" },
+    { nombre: "Arte", descripcion: "Recorridos relacionados con arte y expresiones urbanas" },
+];
+
+const MAIN_CATEGORY_NAMES = MAIN_CATEGORIES.map((c) => c.nombre);
 
 export function TourTypeCreateEditDialog({
     open,
@@ -30,6 +51,7 @@ export function TourTypeCreateEditDialog({
     formData,
     setFormData,
     onSubmit,
+    categories = [],
     isEdit = false,
 }) {
     const form = useForm({
@@ -38,17 +60,36 @@ export function TourTypeCreateEditDialog({
         mode: "onSubmit",
     });
 
+    const [isCustomName, setIsCustomName] = useState(false);
+
+    const categoryNameOptions = useMemo(() => {
+        const source = Array.isArray(categories) && categories.length > 0 ? categories : mockCategoriasTour;
+        const sorted = [...source].sort(
+            (a, b) => Number(a.id_categoria ?? a.id ?? 0) - Number(b.id_categoria ?? b.id ?? 0)
+        );
+        const fromDb = sorted
+            .map((c) => String(c.nombre ?? c.name ?? "").trim())
+            .filter(Boolean);
+        // Las 5 categorías principales siempre se mantienen en la lista desplegable aunque se eliminen de la tabla
+        return Array.from(new Set([...MAIN_CATEGORY_NAMES, ...fromDb]));
+    }, [categories]);
+
     useEffect(() => {
-        if (open) {
-            form.reset(formData);
+        if (!open) return;
+        form.reset(formData);
+        const currentName = String(formData?.nombre ?? "").trim();
+        if (currentName && !categoryNameOptions.includes(currentName)) {
+            setIsCustomName(true);
+        } else {
+            setIsCustomName(false);
         }
-    }, [open, formData, form]);
+        // Solo inicializar al abrir el diálogo para no sobrescribir el modo de nueva categoría mientras se edita.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
 
-    const handleSubmit = form.handleSubmit((datos) => {
-        onSubmit(datos);
+    const handleSubmit = form.handleSubmit(async (datos) => {
+        await onSubmit(datos);
     });
-
-    const colorValue = form.watch("color") || "";
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -60,7 +101,7 @@ export function TourTypeCreateEditDialog({
                     <DialogDescription>
                         {isEdit
                             ? "Actualiza la información de la categoría"
-                            : "Ingresa los datos de la nueva categoría"}
+                            : "Selecciona una categoría de la lista o crea una nueva al final"}
                     </DialogDescription>
                 </DialogHeader>
                 <Form {...form}>
@@ -71,20 +112,103 @@ export function TourTypeCreateEditDialog({
                                 name="nombre"
                                 render={({ field }) => (
                                     <FormItem className="col-span-2">
-                                        <FormLabel>Nombre</FormLabel>
-                                        <FormControl>
-                                            <Input
-                                                {...field}
-                                                placeholder="Cultural"
-                                                onChange={(e) => {
-                                                    field.onChange(e);
-                                                    setFormData({
-                                                        ...formData,
-                                                        nombre: e.target.value,
-                                                    });
+                                        <div className="flex items-center justify-between">
+                                            <FormLabel>Nombre de categoría</FormLabel>
+                                            {isCustomName && (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-6 px-2 text-xs text-primary hover:text-primary/80"
+                                                    onClick={() => {
+                                                        setIsCustomName(false);
+                                                        field.onChange("");
+                                                        setFormData({
+                                                            ...formData,
+                                                            nombre: "",
+                                                        });
+                                                    }}
+                                                >
+                                                    <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+                                                    Volver a ver mis categorías
+                                                </Button>
+                                            )}
+                                        </div>
+                                        {!isCustomName ? (
+                                            <Select
+                                                value={
+                                                    field.value && categoryNameOptions.includes(field.value)
+                                                        ? field.value
+                                                        : undefined
+                                                }
+                                                onValueChange={(value) => {
+                                                    if (value === CREATE_NEW_OPTION) {
+                                                        setIsCustomName(true);
+                                                        field.onChange("");
+                                                        setFormData({
+                                                            ...formData,
+                                                            nombre: "",
+                                                        });
+                                                    } else {
+                                                        setIsCustomName(false);
+                                                        field.onChange(value);
+                                                        const preset = MAIN_CATEGORIES.find((c) => c.nombre === value);
+                                                        const currentDesc = String(form.getValues("descripcion") ?? "").trim();
+                                                        const isDefaultDesc = MAIN_CATEGORIES.some((c) => c.descripcion === currentDesc);
+                                                        const nextDesc =
+                                                            preset && (!currentDesc || isDefaultDesc)
+                                                                ? preset.descripcion
+                                                                : currentDesc;
+                                                        if (preset && (!currentDesc || isDefaultDesc)) {
+                                                            form.setValue("descripcion", nextDesc);
+                                                        }
+                                                        setFormData({
+                                                            ...formData,
+                                                            nombre: value,
+                                                            descripcion: nextDesc,
+                                                        });
+                                                    }
                                                 }}
-                                            />
-                                        </FormControl>
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder="Seleccionar categoría..." />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {categoryNameOptions.map((catName) => (
+                                                        <SelectItem key={catName} value={catName}>
+                                                            {catName}
+                                                        </SelectItem>
+                                                    ))}
+                                                    <SelectItem
+                                                        value={CREATE_NEW_OPTION}
+                                                        className="font-semibold text-primary border-t mt-1 pt-1.5"
+                                                    >
+                                                        <span className="flex items-center gap-1.5">
+                                                            <Plus className="h-4 w-4" />
+                                                            Crear nueva categoría...
+                                                        </span>
+                                                    </SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        ) : (
+                                            <FormControl>
+                                                <Input
+                                                    {...field}
+                                                    value={field.value ?? ""}
+                                                    autoFocus
+                                                    placeholder="Escribe el nombre de la nueva categoría..."
+                                                    onChange={(e) => {
+                                                        field.onChange(e);
+                                                        setFormData({
+                                                            ...formData,
+                                                            nombre: e.target.value,
+                                                        });
+                                                    }}
+                                                />
+                                            </FormControl>
+                                        )}
                                         <FormMessage className="text-destructive" />
                                     </FormItem>
                                 )}
@@ -98,6 +222,7 @@ export function TourTypeCreateEditDialog({
                                         <FormControl>
                                             <Textarea
                                                 {...field}
+                                                value={field.value ?? ""}
                                                 placeholder="Descripción de la categoría..."
                                                 rows={3}
                                                 onChange={(e) => {
@@ -109,50 +234,6 @@ export function TourTypeCreateEditDialog({
                                                 }}
                                             />
                                         </FormControl>
-                                        <FormMessage className="text-destructive" />
-                                    </FormItem>
-                                )}
-                            />
-                            <FormField
-                                control={form.control}
-                                name="color"
-                                render={({ field }) => (
-                                    <FormItem className="col-span-2">
-                                        <FormLabel>Color (opcional)</FormLabel>
-                                        <div className="flex items-center gap-3">
-                                            <FormControl>
-                                                <Input
-                                                    type="color"
-                                                    className="w-14 h-10 p-1 cursor-pointer"
-                                                    value={colorValue || "#000000"}
-                                                    onChange={(e) => {
-                                                        const hex = e.target.value;
-                                                        field.onChange(hex);
-                                                        setFormData({
-                                                            ...formData,
-                                                            color: hex,
-                                                        });
-                                                    }}
-                                                />
-                                            </FormControl>
-                                            <FormControl>
-                                                <Input
-                                                    placeholder="#FF8A3D"
-                                                    value={colorValue}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        field.onChange(val);
-                                                        setFormData({
-                                                            ...formData,
-                                                            color: val,
-                                                        });
-                                                    }}
-                                                />
-                                            </FormControl>
-                                        </div>
-                                        <FormDescription>
-                                            Código hexadecimal del color (ej: #FF8A3D).
-                                        </FormDescription>
                                         <FormMessage className="text-destructive" />
                                     </FormItem>
                                 )}
@@ -188,8 +269,10 @@ export function TourTypeCreateEditDialog({
                             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                                 Cancelar
                             </Button>
-                            <Button type="submit">
-                                {isEdit ? "Guardar Cambios" : "Crear Categoría"}
+                            <Button type="submit" disabled={form.formState.isSubmitting}>
+                                {form.formState.isSubmitting
+                                    ? "Guardando..."
+                                    : isEdit ? "Guardar Cambios" : "Crear Categoría"}
                             </Button>
                         </DialogFooter>
                     </form>

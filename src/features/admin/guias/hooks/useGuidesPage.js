@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { toast } from "sonner";
 import { mockGuias, emptyGuideForm, guideServices, IDIOMA_OPTIONS } from "../guideServices";
 import { useSearchFilter } from "@/features/admin/hooks/useSearchFilter";
@@ -6,9 +6,10 @@ import { useCrudState } from "@/features/admin/hooks/useCrudState";
 import { useDialogs } from "@/features/admin/hooks/useDialogs";
 import { usePagination } from "@/features/admin/hooks/usePagination";
 import { useSortableTable } from "@/features/admin/hooks/useSortableTable";
+import { isApiConfigured } from "@/shared/lib/api";
 
 export function useGuidesPage() {
-    const crud = useCrudState(mockGuias, { name: "Guía" });
+    const crud = useCrudState(isApiConfigured ? [] : mockGuias, { name: "Guía" });
     const dialogs = useDialogs();
     const [formData, setFormData] = useState(emptyGuideForm);
     const [filters, setFilters] = useState({
@@ -17,6 +18,15 @@ export function useGuidesPage() {
         activo: "all",
         id_idioma: "all",
     });
+
+    useEffect(() => {
+        if (!isApiConfigured) return;
+        let active = true;
+        guideServices.getGuias()
+            .then((guides) => { if (active) crud.setItems(guides); })
+            .catch((error) => toast.error(error.message || "No se pudieron cargar los guías"));
+        return () => { active = false; };
+    }, [crud.setItems]);
 
     const search = useSearchFilter(
         crud.items,
@@ -71,81 +81,83 @@ export function useGuidesPage() {
         filters.id_idioma !== "all" ||
         search.searchTerm !== "";
 
-    const handleCreate = useCallback(() => {
-        const creado = guideServices.createGuia(formData);
-        if (creado) {
-            crud.items = guideServices.getGuias();
+    const handleCreate = useCallback(async (submittedData = formData) => {
+        try {
+            const created = await guideServices.createGuia(submittedData);
+            crud.setItems((items) => [...items, created]);
             toast.success("Guía creado exitosamente");
-        } else {
-            toast.error("No se pudo crear el guía");
+            dialogs.closeCreate();
+            setFormData(emptyGuideForm);
+        } catch (error) {
+            toast.error(error.message || "No se pudo crear el guía");
         }
-        dialogs.closeCreate();
-        setFormData(emptyGuideForm);
     }, [formData, dialogs, crud]);
 
-    const handleEdit = useCallback(() => {
+    const handleEdit = useCallback(async (submittedData = formData) => {
         if (!dialogs.selectedItem) return;
         const id = dialogs.selectedItem.id_guia ?? dialogs.selectedItem.id_usuario;
-        const actualizado = guideServices.updateGuia(id, formData);
-        if (actualizado) {
-            crud.items = guideServices.getGuias();
+        try {
+            const updated = await guideServices.updateGuia(id, submittedData);
+            crud.setItems((items) => items.map((guide) => (guide.id_guia === id ? updated : guide)));
             toast.success("Guía actualizado exitosamente");
-        } else {
-            toast.error("No se pudo actualizar el guía");
+            dialogs.closeEdit();
+        } catch (error) {
+            toast.error(error.message || "No se pudo actualizar el guía");
         }
-        dialogs.closeEdit();
     }, [crud, dialogs, formData]);
 
-    const handleDelete = useCallback(() => {
+    const handleDelete = useCallback(async () => {
         if (!dialogs.selectedItem) return;
         const id = dialogs.selectedItem.id_guia ?? dialogs.selectedItem.id_usuario;
-        const ok = guideServices.deleteGuia(id);
-        if (ok) {
-            crud.items = guideServices.getGuias();
+        try {
+            await guideServices.deleteGuia(id);
+            crud.setItems((items) => items.filter((guide) => guide.id_guia !== id));
             toast.success("Guía eliminado exitosamente");
-        } else {
-            toast.error("No se pudo eliminar el guía");
+            dialogs.closeDelete();
+        } catch (error) {
+            toast.error(error.message || "No se pudo eliminar el guía");
         }
-        dialogs.closeDelete();
     }, [crud, dialogs]);
 
-    const handleToggleActivo = useCallback((guide) => {
+    const handleToggleActivo = useCallback(async (guide) => {
         const id = guide.id_guia ?? guide.id_usuario;
-        const actual = guideServices.getGuiaById(id);
-        if (!actual) return;
-        guideServices.updateGuia(id, { activo: !actual.activo });
-        crud.items = guideServices.getGuias();
-        toast.success(
-            `Guía ${actual.activo ? "desactivado" : "activado"} exitosamente`
-        );
+        const nextActivo = !guide.activo;
+        const nextEstado = nextActivo ? "ACTIVO" : "INACTIVO";
+        try {
+            const updated = await guideServices.updateGuia(id, {
+                activo: nextActivo,
+                estado: nextEstado,
+                disponibilidad: nextActivo ? guide.disponibilidad : false,
+            });
+            crud.setItems((items) => items.map((item) => item.id_guia === id ? updated : item));
+            toast.success(`Guía ${guide.activo ? "desactivado" : "activado"} exitosamente`);
+        } catch (error) { toast.error(error.message || "No se pudo actualizar el guía"); }
     }, [crud]);
 
-    const handleToggleDisponibilidad = useCallback((guide) => {
+    const handleToggleDisponibilidad = useCallback(async (guide) => {
         const id = guide.id_guia ?? guide.id_usuario;
-        const actual = guideServices.getGuiaById(id);
-        if (!actual) return;
-        guideServices.updateGuia(id, { disponibilidad: !actual.disponibilidad });
-        crud.items = guideServices.getGuias();
-        toast.success(
-            `Disponibilidad ${actual.disponibilidad ? "desactivada" : "activada"} exitosamente`
-        );
+        try {
+            const updated = await guideServices.updateGuia(id, { disponibilidad: !guide.disponibilidad });
+            crud.setItems((items) => items.map((item) => item.id_guia === id ? updated : item));
+            toast.success(`Disponibilidad ${guide.disponibilidad ? "desactivada" : "activada"} exitosamente`);
+        } catch (error) { toast.error(error.message || "No se pudo actualizar la disponibilidad"); }
     }, [crud]);
 
     const openCreate = useCallback(() => {
-        setFormData(emptyGuideForm);
+        setFormData({ ...emptyGuideForm, idiomas: [], certificaciones_puente: [] });
         dialogs.openCreate();
     }, [dialogs]);
 
     const openEdit = useCallback((guide) => {
         const id = guide.id_guia ?? guide.id_usuario;
-        const datosCompletos = guideServices.getGuiaById(id) ?? guide;
+        const datosCompletos = crud.items.find((item) => (item.id_guia ?? item.id_usuario) === id) ?? guide;
         setFormData({
             firstName: datosCompletos.firstName ?? "",
             lastName: datosCompletos.lastName ?? "",
             correo: datosCompletos.correo ?? "",
             telefono: datosCompletos.telefono ?? "",
             estado: datosCompletos.estado ?? "ACTIVO",
-            tipo_documento: datosCompletos.tipo_documento ?? "CC",
+            tipo_documento: datosCompletos.tipo_documento ?? "",
             numero_documento: datosCompletos.numero_documento ?? "",
             fecha_nacimiento: datosCompletos.fecha_nacimiento ?? "",
             genero: datosCompletos.genero ?? "",
@@ -171,7 +183,7 @@ export function useGuidesPage() {
                 datosCompletos.joinedAt ?? new Date().toISOString().split("T")[0],
         });
         dialogs.openEdit(datosCompletos);
-    }, [dialogs]);
+    }, [crud.items, dialogs]);
 
     const clearFilters = useCallback(() => {
         setFilters({

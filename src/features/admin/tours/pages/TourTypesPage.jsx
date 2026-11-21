@@ -82,6 +82,7 @@ export function TourTypesPage() {
                 formData={state.formData}
                 setFormData={state.setFormData}
                 onSubmit={state.handleCreate}
+                categories={state.tourTypes}
             />
 
             <TourTypeCreateEditDialog
@@ -90,6 +91,7 @@ export function TourTypesPage() {
                 formData={state.formData}
                 setFormData={state.setFormData}
                 onSubmit={state.handleEdit}
+                categories={state.tourTypes}
                 isEdit
             />
 

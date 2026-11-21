@@ -1,4 +1,4 @@
-import { Eye, Pencil, Trash2, Power } from "lucide-react";
+import { Copy, Eye, Pencil, Trash2, Power } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
     Table,
@@ -35,6 +35,7 @@ export function ToursTableFull({
     onEdit,
     onDelete,
     onToggleStatus,
+    onDuplicate,
     sortField,
     onSort,
     getSortIcon,
@@ -117,6 +118,9 @@ export function ToursTableFull({
                                             style={{ color: "#0d47a1" }}
                                         >
                                             <Pencil className="h-4 w-4" />
+                                        </Button>
+                                        <Button variant="ghost" size="sm" onClick={() => onDuplicate(tour)} title="Duplicar como borrador" aria-label={`Duplicar ${nombre}`}>
+                                            <Copy className="h-4 w-4" />
                                         </Button>
                                         <Button
                                             variant="ghost"

@@ -122,22 +122,6 @@ export function GuideDetailDialog({ open, onOpenChange, guide }) {
               <div className="pt-2"><StatusBadge status={guide.estado} map={estadoUsuarioMap}/></div>
             </div>
             <div><Label className="text-xs text-muted-foreground">Fecha Ingreso</Label><Input disabled value={guide.joinedAt ?? ""}/></div>
-            <div className="col-span-1 flex items-center justify-between rounded-lg border p-3">
-              <div>
-                <Label className="text-xs text-muted-foreground">Disponibilidad</Label>
-                <div className="pt-1 font-medium flex items-center gap-1">
-                  {guide.disponibilidad ? (<span className="text-success flex items-center gap-1"><CheckCircle2 className="h-4 w-4"/> Disponible</span>) : (<span className="text-muted-foreground flex items-center gap-1"><XCircle className="h-4 w-4"/> No disponible</span>)}
-                </div>
-              </div>
-            </div>
-            <div className="col-span-1 flex items-center justify-between rounded-lg border p-3">
-              <div>
-                <Label className="text-xs text-muted-foreground">Activo</Label>
-                <div className="pt-1 font-medium flex items-center gap-1">
-                  {guide.activo ? (<span className="text-success flex items-center gap-1"><CheckCircle2 className="h-4 w-4"/> Activo</span>) : (<span className="text-destructive flex items-center gap-1"><XCircle className="h-4 w-4"/> Inactivo</span>)}
-                </div>
-              </div>
-            </div>
             <div><Label className="text-xs text-muted-foreground">Tours Realizados</Label><Input disabled value={String(guide.toursCount ?? 0)}/></div>
             <div><Label className="text-xs text-muted-foreground">Rating</Label>
               <div className="pt-2 flex items-center gap-2"><Star className="h-4 w-4 text-warning fill-warning"/>{guide.rating ?? 0}/5</div>

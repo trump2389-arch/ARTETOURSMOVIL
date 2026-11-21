@@ -22,14 +22,14 @@ const salidaStatusMap = {
     FINALIZADA: { label: "Finalizada", variant: "outline" },
 };
 
-function tourName(id_tour) {
+function tourName(id_tour, fallback) {
     const t = mockTours.find((x) => String(x.id_tour ?? x.id) === String(id_tour));
-    return t?.nombre ?? t?.name ?? "—";
+    return t?.nombre ?? t?.name ?? fallback ?? "—";
 }
-function guideName(id_guia) {
+function guideName(id_guia, fallback) {
     if (!id_guia) return "Sin asignar";
     const g = mockGuides.find((x) => String(x.id_guia ?? x.id) === String(id_guia));
-    return g?.name ?? (g ? `${g.nombre ?? ""} ${g.apellido ?? ""}`.trim() : "—");
+    return g ? [g.firstName ?? g.nombre, g.lastName ?? g.apellido].filter(Boolean).join(" ") || g.name || fallback || "—" : (fallback || "—");
 }
 
 export function GroupsTableFull({
@@ -81,11 +81,11 @@ export function GroupsTableFull({
                                 </TableCell>
                                 <TableCell>
                                     <div className="font-medium">
-                                        {tourName(s.id_tour ?? s.tourId ?? s.tour)}
+                                        {tourName(s.id_tour ?? s.tourId ?? s.tour, s.tour_nombre)}
                                     </div>
                                 </TableCell>
                                 <TableCell>
-                                    {guideName(s.id_guia ?? s.guideId ?? s.guide)}
+                                    {guideName(s.id_guia ?? s.guideId ?? s.guide, s.guia_nombre)}
                                 </TableCell>
                                 <TableCell>{s.fecha_salida ?? s.date}</TableCell>
                                 <TableCell>
