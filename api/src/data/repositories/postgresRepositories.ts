@@ -446,7 +446,7 @@ export class RolesRepository extends TableRepository<Record<string, unknown>> im
 	}
 	async update(id: number, input: Record<string, unknown>) {
 		await ensureRbacSchema();
-		const existing = await this.get(id);
+		const existing = (await this.get(id)) as Record<string, unknown>;
 		const currentName = String(existing.nombre ?? '').trim();
 		const isPrincipalAdminRole = currentName.toUpperCase() === 'ADMINISTRADOR';
 		const rawName = (input.nombre !== undefined ? String(input.nombre) : currentName).trim().toLocaleUpperCase('es-CO');
@@ -894,6 +894,40 @@ export class SalesRepository extends TableRepository<Record<string, unknown>> im
 		`, [id]);
 		return rowOrFail(result.rows);
 	}
+	private async syncPaidSaleEffects(idVenta: number) {
+		await new PaymentsRepository().ensureApprovalSchema();
+		const res = await query<{ id_reserva: number | null; estado: string; total: number; abonado_aprobado: number }>(`
+			select v.id_reserva, v.estado::text as estado, v.total::float8 as total,
+				coalesce((
+					select sum(a.monto)::float8
+					from ${tableName('abonos')} a
+					where a.id_venta = v.id_venta
+					  and coalesce(a.estado_aprobacion, 'APROBADO') = 'APROBADO'
+				), 0)::float8 as abonado_aprobado
+			from ${tableName('ventas')} v
+			where v.id_venta = $1
+		`, [idVenta]);
+		const sale = res.rows[0];
+		if (!sale || sale.estado !== 'PAGADA') return;
+		if (sale.abonado_aprobado < sale.total) {
+			await query(
+				`update ${tableName('abonos')}
+				 set estado_aprobacion = 'APROBADO',
+				     motivo_rechazo = null,
+				     fecha_revision = coalesce(fecha_revision, current_timestamp)
+				 where id_venta = $1 and coalesce(estado_aprobacion, 'APROBADO') = 'PENDIENTE'`,
+				[idVenta],
+			);
+		}
+		if (sale.id_reserva) {
+			await query(
+				`update ${tableName('reservas')}
+				 set estado = 'CONFIRMADA'
+				 where id_reserva = $1 and estado = 'PENDIENTE'`,
+				[sale.id_reserva],
+			);
+		}
+	}
 	async create(input: Record<string, unknown>) {
 		const { abono_inicial, id_metodo_pago_inicial, referencia_inicial, ...rawPayload } = input;
 		const payload: Record<string, unknown> = { ...rawPayload };
@@ -923,6 +957,7 @@ export class SalesRepository extends TableRepository<Record<string, unknown>> im
 					fecha_abono: payload.fecha_venta ?? new Date().toISOString().split('T')[0],
 				});
 			}
+			await this.syncPaidSaleEffects(idVenta);
 			return this.get(idVenta);
 		} catch (error) {
 			if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
@@ -945,6 +980,7 @@ export class SalesRepository extends TableRepository<Record<string, unknown>> im
 				fecha_abono: rawPayload.fecha_venta ?? new Date().toISOString().split('T')[0],
 			});
 		}
+		await this.syncPaidSaleEffects(Number(id));
 		return this.get(id);
 	}
 	async remove(_id: number) {

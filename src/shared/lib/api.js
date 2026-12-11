@@ -1,5 +1,8 @@
-const configuredApiUrl = import.meta.env.VITE_API_URL;
-const apiUrlLooksLikeUrl = /^https?:\/\//i.test(configuredApiUrl || "");
+const rawApiUrl = String(import.meta.env.VITE_API_URL || "").trim();
+const configuredApiUrl = rawApiUrl
+  ? (/^https?:\/\//i.test(rawApiUrl) ? rawApiUrl : `https://${rawApiUrl}`)
+  : "";
+const apiUrlLooksLikeUrl = /^https?:\/\/[^/\s]+/i.test(configuredApiUrl);
 export const API_URL = (apiUrlLooksLikeUrl ? configuredApiUrl : "http://localhost:3000").replace(/\/$/, "");
 export const isApiConfigured = apiUrlLooksLikeUrl;
 

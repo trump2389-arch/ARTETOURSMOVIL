@@ -953,7 +953,7 @@ export const buildRoutes = (deps: {
 			       coalesce(v.total, r.total)::float8 as total,
 			       coalesce(v.estado::text, 'PENDIENTE') as estado,
 			       r.estado::text as reserva_estado,
-			       v.observaciones,
+			       r.observaciones,
 			       r.codigo_reserva, t.nombre as tour_nombre,
 			       coalesce(t.punto_encuentro, '') as punto_encuentro,
 			       coalesce(t.destino, '') as destino,
@@ -1035,11 +1035,27 @@ export const buildRoutes = (deps: {
 			return res.status(400).json({ error: 'No puedes registrar pagos sobre una reserva anulada.' });
 		}
 
-		let saleRes = await query<{ id_venta: number; total: number }>(
-			`select id_venta, total::float8 as total from artetours.ventas where id_reserva = $1`,
+		let saleRes = await query<{ id_venta: number; total: number; estado: string; abonado_aprobado: number }>(
+			`select v.id_venta, v.total::float8 as total, v.estado::text as estado,
+				coalesce((
+					select sum(a.monto)::float8
+					from artetours.abonos a
+					where a.id_venta = v.id_venta
+					  and coalesce(a.estado_aprobacion, 'APROBADO') = 'APROBADO'
+				), 0)::float8 as abonado_aprobado
+			 from artetours.ventas v
+			 where v.id_reserva = $1`,
 			[idReserva],
 		);
-		let idVenta = saleRes.rows[0]?.id_venta;
+		const existingSale = saleRes.rows[0];
+		if (
+			existingSale &&
+			(existingSale.estado === 'PAGADA' ||
+				(existingSale.total > 0 && existingSale.abonado_aprobado >= existingSale.total))
+		) {
+			return res.status(400).json({ error: '¡Esta reserva ya tiene su pago completado al 100%!' });
+		}
+		let idVenta = existingSale?.id_venta;
 		if (!idVenta) {
 			const createdSale = (await deps.sales.create({
 				id_reserva: idReserva,
@@ -1304,13 +1320,14 @@ export const buildRoutes = (deps: {
 				});
 			}
 		} else if (isTourist) {
-			const [myAbonos, myActiveSalidas] = await Promise.all([
-				query<{ id_abono: number; monto: number; estado_aprobacion: string; motivo_rechazo: string | null; fecha: string; codigo_reserva: string; tour: string }>(`
-					select a.id_abono, a.monto::float8 as monto,
+			const [myAbonos, myPaidSales, myActiveSalidas] = await Promise.all([
+				query<{ id_abono: number; id_venta: number; monto: number; estado_aprobacion: string; motivo_rechazo: string | null; fecha: string; codigo_reserva: string; tour: string; venta_estado: string }>(`
+					select a.id_abono, v.id_venta, a.monto::float8 as monto,
 						coalesce(a.estado_aprobacion, 'APROBADO') as estado_aprobacion,
 						a.motivo_rechazo,
 						to_char(coalesce(a.fecha_revision, a.fecha_abono::timestamptz), 'YYYY-MM-DD') as fecha,
-						r.codigo_reserva, coalesce(t.nombre, 'Tour') as tour
+						r.codigo_reserva, coalesce(t.nombre, 'Tour') as tour,
+						coalesce(v.estado::text, 'PENDIENTE') as venta_estado
 					from artetours.abonos a
 					join artetours.ventas v on v.id_venta = a.id_venta
 					join artetours.reservas r on r.id_reserva = v.id_reserva
@@ -1318,6 +1335,17 @@ export const buildRoutes = (deps: {
 					left join artetours.tours t on t.id_tour = s.id_tour
 					where r.id_turista = $1
 					order by a.id_abono desc limit 6
+				`, [userId]).catch(() => ({ rows: [] })),
+				query<{ id_venta: number; total: number; fecha: string; codigo_reserva: string; tour: string }>(`
+					select v.id_venta, v.total::float8 as total,
+						to_char(v.fecha_venta, 'YYYY-MM-DD') as fecha,
+						r.codigo_reserva, coalesce(t.nombre, 'Tour') as tour
+					from artetours.ventas v
+					join artetours.reservas r on r.id_reserva = v.id_reserva
+					left join artetours.salidas_tour s on s.id_salida = r.id_salida
+					left join artetours.tours t on t.id_tour = s.id_tour
+					where r.id_turista = $1 and v.estado = 'PAGADA' and r.estado <> 'CANCELADA'
+					order by v.id_venta desc limit 5
 				`, [userId]).catch(() => ({ rows: [] })),
 				query<{ id_reserva: number; codigo_reserva: string; salida_estado: string; fecha: string; tour: string }>(`
 					select r.id_reserva, r.codigo_reserva, s.estado::text as salida_estado,
@@ -1330,8 +1358,22 @@ export const buildRoutes = (deps: {
 				`, [userId]).catch(() => ({ rows: [] })),
 			]);
 
+			const notifiedPaidSales = new Set<number>();
+			for (const ps of myPaidSales.rows) {
+				notifiedPaidSales.add(Number(ps.id_venta));
+				items.push({
+					id: `tur-venta-pagada-${ps.id_venta}`,
+					tipo: 'PAGO_COMPLETADO',
+					titulo: `¡Tu pago está completado! · ${ps.codigo_reserva}`,
+					mensaje: `Se confirmó el pago total de $${Number(ps.total || 0).toLocaleString('es-CO')} COP para ${ps.tour}. ¡Ya tienes tu pase QR listo!`,
+					fecha: ps.fecha,
+					ruta: '/turista/pagos',
+					nivel: 'success',
+				});
+			}
 			for (const a of myAbonos.rows) {
 				const st = String(a.estado_aprobacion).toUpperCase();
+				if (notifiedPaidSales.has(Number(a.id_venta)) && st !== 'RECHAZADO') continue;
 				if (st === 'APROBADO') {
 					items.push({
 						id: `tur-abono-ok-${a.id_abono}`,

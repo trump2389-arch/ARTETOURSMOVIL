@@ -9,13 +9,22 @@ import { OpenStreetMapGeocoder } from './data/services/openStreetMapGeocoder.js'
 import { OpenStreetMapRouter } from './data/services/openStreetMapRouter.js';
 import { errorHandler } from './presentation/middlewares/http.js';
 const app = express();
+app.set('trust proxy', 1);
 const auth = new PostgresAuthService();
 const repositories = createPostgresRepositories();
+const configuredOrigins = env.CORS_ORIGIN.split(',').map((item) => item.trim()).filter(Boolean);
 app.use(cors({
 	origin: (origin, callback) => {
-		const isLocalFlutterOrigin = !origin || /^https?:\/\/localhost(:\d+)?$/.test(origin);
-		const isConfiguredOrigin = env.CORS_ORIGIN === '*' || origin === env.CORS_ORIGIN;
-		callback(null, isLocalFlutterOrigin || isConfiguredOrigin);
+		const isLocalOrAppOrigin =
+			!origin ||
+			/^https?:\/\/localhost(:\d+)?$/.test(origin) ||
+			/^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(origin) ||
+			origin === 'capacitor://localhost' ||
+			origin === 'ionic://localhost';
+		const isConfiguredOrigin =
+			configuredOrigins.includes('*') ||
+			(origin !== undefined && configuredOrigins.includes(origin));
+		callback(null, isLocalOrAppOrigin || isConfiguredOrigin);
 	},
 }));
 app.use(express.json({ limit: '10mb' }));

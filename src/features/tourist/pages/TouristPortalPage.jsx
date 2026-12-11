@@ -236,9 +236,62 @@ export function TouristPortalPage() {
         }
     };
 
+    const refreshBookingsAndPayments = async () => {
+        if (!isApiConfigured) return;
+        try {
+            const currentUserId = Number(user?.id_usuario ?? 0);
+            const [bookingsRes, paymentsRes, reviewsRes] = await Promise.all([
+                api.get("/bookings").catch(() => null),
+                api.get("/turista/mis-pagos").catch(() => null),
+                api.get("/turista/mis-resenas").catch(() => null),
+            ]);
+            if (Array.isArray(bookingsRes)) {
+                setMyBookings(
+                    bookingsRes.filter((b) => !currentUserId || Number(b.id_turista) === currentUserId)
+                );
+            }
+            if (Array.isArray(paymentsRes)) {
+                setMyPayments(paymentsRes);
+            }
+            if (Array.isArray(reviewsRes?.tourReviews)) {
+                setMyTourReviews(reviewsRes.tourReviews);
+            }
+        } catch {
+            // Ignorar errores transitorios de sincronización en segundo plano
+        }
+    };
+
     useEffect(() => {
         void loadTouristData();
     }, [user?.id_usuario]);
+
+    // Refrescar automáticamente pagos y reservas al cambiar de sección, volver a la pestaña o cada 15s
+    useEffect(() => {
+        if (!isApiConfigured || !user?.id_usuario) return;
+        if (activeSection === "mis-reservas" || activeSection === "pagos") {
+            void refreshBookingsAndPayments();
+        }
+        const handleFocusOrVisible = () => {
+            if (document.visibilityState === "visible") {
+                void refreshBookingsAndPayments();
+            }
+        };
+        window.addEventListener("focus", handleFocusOrVisible);
+        document.addEventListener("visibilitychange", handleFocusOrVisible);
+        const timer =
+            activeSection === "mis-reservas" || activeSection === "pagos"
+                ? window.setInterval(() => {
+                      if (document.visibilityState === "visible") {
+                          void refreshBookingsAndPayments();
+                      }
+                  }, 15000)
+                : null;
+        return () => {
+            window.removeEventListener("focus", handleFocusOrVisible);
+            document.removeEventListener("visibilitychange", handleFocusOrVisible);
+            if (timer) window.clearInterval(timer);
+        };
+    }, [activeSection, user?.id_usuario]);
 
     const filteredTours = useMemo(() => {
         return tours.filter((t) => {
@@ -312,6 +365,9 @@ export function TouristPortalPage() {
             if (Array.isArray(celebrated) && celebrated.includes(key)) return;
             const next = Array.isArray(celebrated) ? [...celebrated, key] : [key];
             window.localStorage.setItem("artetours_celebrated_paid_tours", JSON.stringify(next));
+            toast.success(
+                `¡Tu pago para ${paidItem.tour_nombre || "tu tour"} ya está completado! Disfruta tu aventura.`
+            );
             setCelebrationModal({
                 open: true,
                 data: {
@@ -1101,13 +1157,43 @@ export function TouristPortalPage() {
                                 ) : (
                                     bookingsPagination.paginatedItems.map((b) => {
                                         const id = b.id_reserva ?? b.id;
-                                        const estado = b.estado ?? b.status ?? "PENDIENTE";
+                                        const rawEstado = String(b.estado ?? b.status ?? "PENDIENTE").toUpperCase();
+                                        const matchedSale = paymentItems.find((p) => Number(p.id_reserva) === Number(id));
+                                        const abonosList = Array.isArray(matchedSale?.abonos) ? matchedSale.abonos : [];
+                                        const aprobados = abonosList
+                                            .filter((a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "APROBADO")
+                                            .reduce((s, a) => s + Number(a.monto ?? 0), 0);
+                                        const hasPendingReceipt = abonosList.some(
+                                            (a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "PENDIENTE"
+                                        );
+                                        const totalRef = Number(matchedSale?.total ?? b.total ?? 0);
+                                        const isPaidBooking =
+                                            rawEstado !== "CANCELADA" &&
+                                            ((totalRef > 0 && aprobados >= totalRef) ||
+                                                String(matchedSale?.estado ?? "").toUpperCase() === "PAGADA");
+                                        const saldoRef = isPaidBooking ? 0 : Math.max(0, totalRef - aprobados);
+                                        const estado =
+                                            isPaidBooking && rawEstado === "PENDIENTE" ? "CONFIRMADA" : rawEstado;
                                         return (
                                             <div key={id} className="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                                 <div className="space-y-1 text-sm">
-                                                    <div className="flex items-center gap-2">
+                                                    <div className="flex items-center gap-2 flex-wrap">
                                                         <span className="font-bold">{b.codigo_reserva || `Reserva #${id}`}</span>
                                                         <Badge variant="outline">{estado}</Badge>
+                                                        {isPaidBooking ? (
+                                                            <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white gap-1">
+                                                                <CheckCircle2 className="h-3 w-3" />
+                                                                Pago completado
+                                                            </Badge>
+                                                        ) : rawEstado !== "CANCELADA" && hasPendingReceipt ? (
+                                                            <Badge variant="secondary" className="bg-amber-500/15 text-amber-800 border-amber-500/40">
+                                                                Comprobante en revisión
+                                                            </Badge>
+                                                        ) : rawEstado !== "CANCELADA" && saldoRef > 0 ? (
+                                                            <Badge variant="outline" className="text-amber-700 border-amber-500/40">
+                                                                Pago pendiente
+                                                            </Badge>
+                                                        ) : null}
                                                     </div>
                                                     <p className="text-xs text-muted-foreground">
                                                         Tour: {b.salida_tour_nombre || b.tour || "Experiencia"} · Fecha: {String(b.salida_fecha || b.date || b.fecha_reserva || "").slice(0, 10)}
@@ -1115,8 +1201,14 @@ export function TouristPortalPage() {
                                                     <p className="text-xs font-semibold text-primary">
                                                         Total: ${Number(b.total || 0).toLocaleString("es-CO")} COP
                                                     </p>
+                                                    {isPaidBooking && (
+                                                        <p className="text-xs font-medium text-emerald-700 flex items-center gap-1">
+                                                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                                            Tu pago fue confirmado y completado al 100%. ¡Disfruta tu aventura!
+                                                        </p>
+                                                    )}
                                                 </div>
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2 flex-wrap">
                                                     <Button
                                                         size="sm"
                                                         variant="outline"
@@ -1130,7 +1222,8 @@ export function TouristPortalPage() {
                                                                     { label: "Fecha de salida", value: String(b.salida_fecha || b.date || "—").slice(0, 10) },
                                                                     { label: "Pasajeros", value: `${b.cantidad_adultos ?? 1} adultos, ${b.cantidad_ninos ?? 0} niños` },
                                                                     { label: "Total reserva", value: `$${Number(b.total || 0).toLocaleString("es-CO")} COP` },
-                                                                    { label: "Estado", value: estado },
+                                                                    { label: "Estado de pago", value: isPaidBooking ? "Pago completado al 100%" : hasPendingReceipt ? "Comprobante en revisión" : `Saldo pendiente: $${saldoRef.toLocaleString("es-CO")} COP` },
+                                                                    { label: "Estado reserva", value: estado },
                                                                     { label: "Observaciones", value: b.observaciones || "Ninguna" },
                                                                 ],
                                                             })
@@ -1139,18 +1232,7 @@ export function TouristPortalPage() {
                                                         <Eye className="h-4 w-4 mr-1" />
                                                         Ver detalle
                                                     </Button>
-                                                    {estado !== "CANCELADA" && (() => {
-                                                        const matchedSale = paymentItems.find((p) => Number(p.id_reserva) === Number(id));
-                                                        const aprobados = (matchedSale?.abonos || [])
-                                                            .filter((a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "APROBADO")
-                                                            .reduce((s, a) => s + Number(a.monto ?? 0), 0);
-                                                        const totalRef = Number(matchedSale?.total ?? b.total ?? 0);
-                                                        const saldoRef = Math.max(0, totalRef - aprobados);
-                                                        const isPaidBooking =
-                                                            (totalRef > 0 && saldoRef === 0) ||
-                                                            String(matchedSale?.estado ?? "").toUpperCase() === "PAGADA";
-
-                                                        return (
+                                                    {estado !== "CANCELADA" && (
                                                             <>
                                                                 {isPaidBooking ? (
                                                                     <Button
@@ -1241,8 +1323,7 @@ export function TouristPortalPage() {
                                                                     );
                                                                 })()}
                                                             </>
-                                                        );
-                                                    })()}
+                                                    )}
                                                 </div>
                                             </div>
                                         );
@@ -1270,31 +1351,44 @@ export function TouristPortalPage() {
                                         Consulta el estado de tus pagos y sube tu comprobante (JPG, PNG, WEBP o PDF, máx. 5 MB) para validación administrativa.
                                     </CardDescription>
                                 </div>
-                                <Button
-                                    size="sm"
-                                    className="bg-amber-500 hover:bg-amber-600 text-white shrink-0"
-                                    onClick={() => {
-                                        const firstPayable = paymentItems.find((item) => {
-                                            const ab = Array.isArray(item.abonos) ? item.abonos : [];
-                                            const apr = ab
-                                                .filter((a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "APROBADO")
-                                                .reduce((s, a) => s + Number(a.monto ?? 0), 0);
-                                            return Math.max(0, Number(item.total ?? 0) - apr) > 0;
-                                        }) || paymentItems[0];
-                                        if (firstPayable) {
-                                            const ab = Array.isArray(firstPayable.abonos) ? firstPayable.abonos : [];
-                                            const apr = ab
-                                                .filter((a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "APROBADO")
-                                                .reduce((s, a) => s + Number(a.monto ?? 0), 0);
-                                            handleOpenUploadReceipt(firstPayable, Math.max(0, Number(firstPayable.total ?? 0) - apr));
-                                        } else {
-                                            handleOpenUploadReceipt({ id_reserva: "", codigo_reserva: "", tour_nombre: "", total: 0 }, 0);
-                                        }
-                                    }}
-                                >
-                                    <Upload className="h-4 w-4 mr-1.5" />
-                                    Subir Comprobante
-                                </Button>
+                                {(() => {
+                                    const firstPayable = paymentItems.find((item) => {
+                                        if (String(item.estado ?? "").toUpperCase() === "PAGADA") return false;
+                                        const ab = Array.isArray(item.abonos) ? item.abonos : [];
+                                        const apr = ab
+                                            .filter((a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "APROBADO")
+                                            .reduce((s, a) => s + Number(a.monto ?? 0), 0);
+                                        return Math.max(0, Number(item.total ?? 0) - apr) > 0;
+                                    });
+                                    if (paymentItems.length > 0 && !firstPayable) {
+                                        return (
+                                            <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white gap-1.5 py-1.5 px-3 shrink-0">
+                                                <CheckCircle2 className="h-4 w-4" />
+                                                Todos tus pagos están completados
+                                            </Badge>
+                                        );
+                                    }
+                                    return (
+                                        <Button
+                                            size="sm"
+                                            className="bg-amber-500 hover:bg-amber-600 text-white shrink-0"
+                                            onClick={() => {
+                                                if (firstPayable) {
+                                                    const ab = Array.isArray(firstPayable.abonos) ? firstPayable.abonos : [];
+                                                    const apr = ab
+                                                        .filter((a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "APROBADO")
+                                                        .reduce((s, a) => s + Number(a.monto ?? 0), 0);
+                                                    handleOpenUploadReceipt(firstPayable, Math.max(0, Number(firstPayable.total ?? 0) - apr));
+                                                } else {
+                                                    handleOpenUploadReceipt({ id_reserva: "", codigo_reserva: "", tour_nombre: "", total: 0 }, 0);
+                                                }
+                                            }}
+                                        >
+                                            <Upload className="h-4 w-4 mr-1.5" />
+                                            Subir Comprobante
+                                        </Button>
+                                    );
+                                })()}
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 {paymentsPagination.paginatedItems.length === 0 ? (
@@ -1332,13 +1426,22 @@ export function TouristPortalPage() {
                                 ) : (
                                     paymentsPagination.paginatedItems.map((v) => {
                                         const abonos = Array.isArray(v.abonos) ? v.abonos : [];
-                                        const abonadoAprobado = abonos
+                                        const abonadoAprobadoRaw = abonos
                                             .filter((a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "APROBADO")
                                             .reduce((s, a) => s + Number(a.monto ?? 0), 0);
-                                        const saldo = Math.max(0, Number(v.total ?? 0) - abonadoAprobado);
+                                        const hasPendingAbono = abonos.some(
+                                            (a) => String(a.estado_aprobacion ?? "APROBADO").toUpperCase() === "PENDIENTE"
+                                        );
+                                        const totalVenta = Number(v.total ?? 0);
                                         const isFullyPaid =
-                                            (Number(v.total ?? 0) > 0 && saldo === 0) ||
+                                            (totalVenta > 0 && abonadoAprobadoRaw >= totalVenta) ||
                                             String(v.estado ?? "").toUpperCase() === "PAGADA";
+                                        const abonadoAprobado = isFullyPaid ? Math.max(abonadoAprobadoRaw, totalVenta) : abonadoAprobadoRaw;
+                                        const saldo = isFullyPaid ? 0 : Math.max(0, totalVenta - abonadoAprobado);
+                                        const displayReservaEstado =
+                                            isFullyPaid && String(v.reserva_estado ?? "PENDIENTE").toUpperCase() === "PENDIENTE"
+                                                ? "CONFIRMADA"
+                                                : (v.reserva_estado || "PENDIENTE");
                                         return (
                                             <div key={v.id_venta ?? `res-${v.id_reserva}`} className="rounded-xl border p-4 space-y-3 text-sm">
                                                 {isFullyPaid && (
@@ -1363,7 +1466,7 @@ export function TouristPortalPage() {
                                                                     guia_nombre: v.guia_nombre || "",
                                                                     participantes: Array.isArray(v.participantes) ? v.participantes : [],
                                                                     titular_nombre: [user?.nombre, user?.apellido].filter(Boolean).join(" "),
-                                                                    monto: Number(v.total ?? 0),
+                                                                    monto: totalVenta,
                                                                 },
                                                             })
                                                         }
@@ -1375,12 +1478,29 @@ export function TouristPortalPage() {
                                                             {v.id_venta ? `Factura ${v.numero_venta}` : "Pago pendiente"} · Reserva {v.codigo_reserva}
                                                         </span>
                                                         <p className="text-xs text-muted-foreground">
-                                                            Tour: {v.tour_nombre || "—"} · Fecha salida: {v.salida_fecha || v.fecha_venta} · Estado reserva: <strong>{v.reserva_estado || "PENDIENTE"}</strong>
+                                                            Tour: {v.tour_nombre || "—"} · Fecha salida: {v.salida_fecha || v.fecha_venta} · Estado reserva: <strong>{displayReservaEstado}</strong>
                                                         </p>
                                                     </div>
-                                                    <div className="flex items-center gap-2">
-                                                        <Badge variant="outline">{v.estado}</Badge>
-                                                        {saldo > 0 && (
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        {isFullyPaid ? (
+                                                            <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white gap-1">
+                                                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                                                Pago completado
+                                                            </Badge>
+                                                        ) : hasPendingAbono ? (
+                                                            <Badge variant="secondary" className="bg-amber-500/15 text-amber-800 border-amber-500/40">
+                                                                Comprobante en revisión
+                                                            </Badge>
+                                                        ) : abonadoAprobado > 0 ? (
+                                                            <Badge variant="outline" className="border-blue-500/40 text-blue-700">
+                                                                Pago parcial
+                                                            </Badge>
+                                                        ) : (
+                                                            <Badge variant="outline" className="border-amber-500/40 text-amber-700">
+                                                                Pago pendiente
+                                                            </Badge>
+                                                        )}
+                                                        {!isFullyPaid && saldo > 0 && (
                                                             <Button
                                                                 size="sm"
                                                                 className="bg-amber-500 hover:bg-amber-600 text-white"
@@ -1393,9 +1513,14 @@ export function TouristPortalPage() {
                                                     </div>
                                                 </div>
                                                 <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/30 p-2.5 text-xs">
-                                                    <div><span className="text-muted-foreground block">Total Reserva</span><strong>${Number(v.total || 0).toLocaleString("es-CO")} COP</strong></div>
+                                                    <div><span className="text-muted-foreground block">Total Reserva</span><strong>${totalVenta.toLocaleString("es-CO")} COP</strong></div>
                                                     <div><span className="text-muted-foreground block">Abonado Aprobado</span><strong className="text-emerald-700">${abonadoAprobado.toLocaleString("es-CO")} COP</strong></div>
-                                                    <div><span className="text-muted-foreground block">Saldo Pendiente</span><strong className="text-amber-700">${saldo.toLocaleString("es-CO")} COP</strong></div>
+                                                    <div>
+                                                        <span className="text-muted-foreground block">Saldo Pendiente</span>
+                                                        <strong className={isFullyPaid ? "text-emerald-700" : "text-amber-700"}>
+                                                            ${saldo.toLocaleString("es-CO")} COP {isFullyPaid ? "· Completado" : ""}
+                                                        </strong>
+                                                    </div>
                                                 </div>
                                                 {abonos.length > 0 && (
                                                     <div className="border-t pt-2.5 space-y-2">
@@ -1403,14 +1528,25 @@ export function TouristPortalPage() {
                                                         {abonos.map((a) => {
                                                             const estadoApr = String(a.estado_aprobacion ?? "APROBADO").toUpperCase();
                                                             const badgeVariant = estadoApr === "APROBADO" ? "default" : estadoApr === "RECHAZADO" ? "destructive" : "secondary";
-                                                            const badgeLabel = estadoApr === "APROBADO" ? "Aprobado" : estadoApr === "RECHAZADO" ? "Rechazado" : "En revisión";
+                                                            const badgeLabel =
+                                                                estadoApr === "APROBADO"
+                                                                    ? "Pago aprobado"
+                                                                    : estadoApr === "RECHAZADO"
+                                                                        ? "Rechazado"
+                                                                        : isFullyPaid
+                                                                            ? "Cerrado (pago completo)"
+                                                                            : "En revisión";
+                                                            const badgeClass =
+                                                                estadoApr === "APROBADO"
+                                                                    ? "text-[10px] bg-emerald-600 hover:bg-emerald-600 text-white"
+                                                                    : "text-[10px]";
                                                             return (
                                                                 <div key={a.id_abono} className="rounded-lg border bg-background px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                                                                     <div className="space-y-0.5">
                                                                         <div className="flex items-center gap-2 flex-wrap">
                                                                             <span className="font-semibold">${Number(a.monto || 0).toLocaleString("es-CO")} COP</span>
                                                                             <span>· {a.metodo_pago || "Transferencia"} · {a.fecha_abono}</span>
-                                                                            <Badge variant={badgeVariant} className="text-[10px]">{badgeLabel}</Badge>
+                                                                            <Badge variant={badgeVariant} className={badgeClass}>{badgeLabel}</Badge>
                                                                         </div>
                                                                         {a.referencia && <p className="text-muted-foreground">Referencia: {a.referencia}</p>}
                                                                         {a.motivo_rechazo && (
