@@ -287,6 +287,7 @@ function normalizeUserFromDb(u) {
         creado_en: u.creado_en ?? u.createdAt ?? new Date().toISOString().split("T")[0],
         ultimo_login: u.ultimo_login ?? u.lastLogin ?? null,
         es_admin_principal: Boolean(u.es_admin_principal),
+        puede_eliminar: u.puede_eliminar !== undefined ? Boolean(u.puede_eliminar) : !Boolean(u.es_admin_principal),
         roles: rawRoles,
     };
 }

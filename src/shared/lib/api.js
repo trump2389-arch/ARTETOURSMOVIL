@@ -12,6 +12,13 @@ export const isApiConfigured = apiUrlLooksLikeUrl;
 
 const publicAuthPaths = new Set(["/auth/login", "/auth/quick-role", "/auth/register", "/auth/forgot-password"]);
 
+export function warmUpApi() {
+  if (!isApiConfigured || typeof window === "undefined") return;
+  fetch(`${API_URL}/health`, { method: "GET", cache: "no-store" }).catch(() => {});
+}
+
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+
 export async function apiRequest(path, options = {}) {
   const headers = new Headers(options.headers || {});
   const isBinaryBody = options.body instanceof Blob;
@@ -29,11 +36,28 @@ export async function apiRequest(path, options = {}) {
     headers.delete("Authorization");
   }
 
-  let response;
-  try {
-    response = await fetch(`${API_URL}${path}`, { ...requestOptions, headers });
-  } catch {
-    throw new Error("No se pudo conectar con la API. Verifica la URL y que el servidor esté activo.");
+  let response = null;
+  let lastError = null;
+  const maxAttempts = isBinaryBody ? 1 : 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      response = await fetch(`${API_URL}${path}`, { ...requestOptions, headers });
+      if (!TRANSIENT_STATUSES.has(response.status) || attempt === maxAttempts - 1) {
+        lastError = null;
+        break;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+    if (attempt < maxAttempts - 1) {
+      await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 2500 : 4500));
+    }
+  }
+
+  if (lastError || !response) {
+    throw new Error(
+      `No se pudo conectar con la API (${API_URL}). Verifica tu conexión a internet o espera 20 segundos mientras despierta el servidor e intenta de nuevo.`
+    );
   }
 
   if (response.status === 401 && accessToken && !publicAuthPaths.has(path)) {

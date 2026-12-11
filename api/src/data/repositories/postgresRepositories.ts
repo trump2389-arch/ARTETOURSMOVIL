@@ -188,6 +188,8 @@ export class UsersRepository extends TableRepository<User> implements UserReposi
 					exists (select 1 from ${tableName('reservas')} re where re.id_turista = u.id_usuario)
 					or exists (select 1 from ${tableName('salidas_tour')} st where st.id_guia = u.id_usuario)
 					or exists (select 1 from ${tableName('resenas_guia')} rg where rg.id_guia = u.id_usuario or rg.id_turista = u.id_usuario)
+					or exists (select 1 from ${tableName('resenas_tour')} rt where rt.id_turista = u.id_usuario)
+					or exists (select 1 from ${tableName('salida_novedades')} sn where sn.id_guia = u.id_usuario)
 				) as tiene_asociaciones
 			from ${tableName('usuarios')} u
 			left join ${tableName('usuario_roles')} ur on ur.id_usuario = u.id_usuario
@@ -311,7 +313,10 @@ export class UsersRepository extends TableRepository<User> implements UserReposi
 			`select
 				(select count(*)::int from ${tableName('reservas')} where id_turista = $1) as reservas_count,
 				(select count(*)::int from ${tableName('salidas_tour')} where id_guia = $1) as salidas_count,
-				(select count(*)::int from ${tableName('resenas_guia')} where id_guia = $1 or id_turista = $1) as resenas_count,
+				(
+					(select count(*)::int from ${tableName('resenas_guia')} where id_guia = $1 or id_turista = $1)
+					+ (select count(*)::int from ${tableName('resenas_tour')} where id_turista = $1)
+				) as resenas_count,
 				coalesce((select count(*)::int from ${tableName('salida_novedades')} where id_guia = $1), 0) as novedades_count`,
 			[id],
 		).catch(async () =>
@@ -352,7 +357,10 @@ export class UsersRepository extends TableRepository<User> implements UserReposi
 			await client.query(`delete from ${tableName('guias')} where id_guia = $1`, [id]);
 			await client.query(`delete from ${tableName('turistas')} where id_turista = $1`, [id]);
 			await client.query(`delete from ${tableName('usuario_roles')} where id_usuario = $1`, [id]);
-			await client.query(`delete from ${tableName('preferencias_usuario')} where id_usuario = $1`, [id]).catch(() => {});
+			await client.query('savepoint sp_pref');
+			await client.query(`delete from ${tableName('preferencias_usuario')} where id_usuario = $1`, [id]).catch(async () => {
+				await client.query('rollback to savepoint sp_pref');
+			});
 			const deleted = await client.query(`delete from ${tableName('usuarios')} where id_usuario = $1`, [id]);
 			if (!deleted.rowCount) throw Object.assign(new Error('Usuario no encontrado.'), { status: 404 });
 			await client.query('commit');
@@ -710,7 +718,10 @@ export class TourDeparturesRepository extends TableRepository<Record<string, unk
 				t.precio_base as tour_precio_base,
 				t.punto_encuentro as tour_punto_encuentro,
 				trim(coalesce(ug.nombre, '') || ' ' || coalesce(ug.apellido, '')) as guia_nombre,
-				not exists (select 1 from ${tableName('reservas')} r where r.id_salida = s.id_salida) as puede_eliminar
+				(
+					not exists (select 1 from ${tableName('reservas')} r where r.id_salida = s.id_salida)
+					and not exists (select 1 from ${tableName('salida_novedades')} sn where sn.id_salida = s.id_salida)
+				) as puede_eliminar
 			from ${tableName('salidas_tour')} s
 			left join ${tableName('tours')} t on t.id_tour = s.id_tour
 			left join ${tableName('guias')} g on g.id_guia = s.id_guia
@@ -1541,6 +1552,8 @@ export class ClientsRepository extends TableRepository<Client> implements Client
 				(
 					coalesce(b.cantidad_reservas, 0) = 0
 					and not exists (select 1 from ${tableName('resenas_guia')} rg where rg.id_turista = t.id_turista)
+					and not exists (select 1 from ${tableName('resenas_tour')} rt where rt.id_turista = t.id_turista)
+					and not exists (select 1 from ${tableName('salidas_tour')} st where st.id_guia = t.id_turista)
 				) as puede_eliminar
 			from ${tableName('turistas')} t
 			join ${tableName('usuarios')} u on u.id_usuario = t.id_turista
@@ -1647,16 +1660,21 @@ export class ClientsRepository extends TableRepository<Client> implements Client
 		return this.get(id);
 	}
 	async remove(id: number) {
-		const assocRes = await query<{ reservas_count: number; resenas_count: number }>(
+		const assocRes = await query<{ reservas_count: number; resenas_count: number; salidas_count: number }>(
 			`select
 				(select count(*)::int from ${tableName('reservas')} where id_turista = $1) as reservas_count,
-				(select count(*)::int from ${tableName('resenas_guia')} where id_turista = $1) as resenas_count`,
+				(
+					(select count(*)::int from ${tableName('resenas_guia')} where id_turista = $1)
+					+ (select count(*)::int from ${tableName('resenas_tour')} where id_turista = $1)
+				) as resenas_count,
+				(select count(*)::int from ${tableName('salidas_tour')} where id_guia = $1) as salidas_count`,
 			[id],
 		);
-		const assoc = assocRes.rows[0] ?? { reservas_count: 0, resenas_count: 0 };
+		const assoc = assocRes.rows[0] ?? { reservas_count: 0, resenas_count: 0, salidas_count: 0 };
 		const reasons: string[] = [];
 		if (assoc.reservas_count > 0) reasons.push(`${assoc.reservas_count} reserva(s)`);
 		if (assoc.resenas_count > 0) reasons.push(`${assoc.resenas_count} reseña(s)`);
+		if (assoc.salidas_count > 0) reasons.push(`${assoc.salidas_count} salida(s) asignada(s)`);
 
 		if (reasons.length > 0) {
 			await query(`update ${tableName('usuarios')} set estado = 'INACTIVO' where id_usuario = $1`, [id]);
@@ -1983,6 +2001,8 @@ export class GuidesRepository extends TableRepository<Record<string, unknown>> i
 				(
 					not exists (select 1 from ${tableName('salidas_tour')} st where st.id_guia = g.id_guia)
 					and not exists (select 1 from ${tableName('resenas_guia')} rg where rg.id_guia = g.id_guia)
+					and not exists (select 1 from ${tableName('reservas')} r where r.id_turista = g.id_guia)
+					and not exists (select 1 from ${tableName('salida_novedades')} sn where sn.id_guia = g.id_guia)
 				) as puede_eliminar
 			 from ${tableName('guias')} g
 			 join ${tableName('usuarios')} u on u.id_usuario = g.id_guia
@@ -2247,24 +2267,27 @@ export class GuidesRepository extends TableRepository<Record<string, unknown>> i
 		}
 	}
 	async remove(id: number) {
-		const assocRes = await query<{ salidas_count: number; resenas_count: number; novedades_count: number }>(
+		const assocRes = await query<{ salidas_count: number; resenas_count: number; novedades_count: number; reservas_count: number }>(
 			`select
 				(select count(*)::int from ${tableName('salidas_tour')} where id_guia = $1) as salidas_count,
 				(select count(*)::int from ${tableName('resenas_guia')} where id_guia = $1) as resenas_count,
-				coalesce((select count(*)::int from ${tableName('salida_novedades')} where id_guia = $1), 0) as novedades_count`,
+				coalesce((select count(*)::int from ${tableName('salida_novedades')} where id_guia = $1), 0) as novedades_count,
+				(select count(*)::int from ${tableName('reservas')} where id_turista = $1) as reservas_count`,
 			[id],
 		).catch(async () =>
-			query<{ salidas_count: number; resenas_count: number; novedades_count: number }>(
+			query<{ salidas_count: number; resenas_count: number; novedades_count: number; reservas_count: number }>(
 				`select
 					(select count(*)::int from ${tableName('salidas_tour')} where id_guia = $1) as salidas_count,
 					(select count(*)::int from ${tableName('resenas_guia')} where id_guia = $1) as resenas_count,
-					0::int as novedades_count`,
+					0::int as novedades_count,
+					(select count(*)::int from ${tableName('reservas')} where id_turista = $1) as reservas_count`,
 				[id],
 			),
 		);
-		const assoc = assocRes.rows[0] ?? { salidas_count: 0, resenas_count: 0, novedades_count: 0 };
+		const assoc = assocRes.rows[0] ?? { salidas_count: 0, resenas_count: 0, novedades_count: 0, reservas_count: 0 };
 		const reasons: string[] = [];
 		if (assoc.salidas_count > 0) reasons.push(`${assoc.salidas_count} salida(s) asignada(s)`);
+		if (assoc.reservas_count > 0) reasons.push(`${assoc.reservas_count} reserva(s)`);
 		if (assoc.resenas_count > 0) reasons.push(`${assoc.resenas_count} reseña(s)`);
 		if (assoc.novedades_count > 0) reasons.push(`${assoc.novedades_count} novedad(es)`);
 
