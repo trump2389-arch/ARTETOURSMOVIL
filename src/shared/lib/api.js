@@ -1,6 +1,10 @@
 const rawApiUrl = String(import.meta.env.VITE_API_URL || "").trim();
-const configuredApiUrl = rawApiUrl
-  ? (/^https?:\/\//i.test(rawApiUrl) ? rawApiUrl : `https://${rawApiUrl}`)
+const resolvedRawApiUrl =
+  rawApiUrl && !/^https?:\/\//i.test(rawApiUrl) && !rawApiUrl.includes(".") && !rawApiUrl.startsWith("localhost")
+    ? `https://${rawApiUrl}.onrender.com`
+    : rawApiUrl;
+const configuredApiUrl = resolvedRawApiUrl
+  ? (/^https?:\/\//i.test(resolvedRawApiUrl) ? resolvedRawApiUrl : `https://${resolvedRawApiUrl}`)
   : "";
 const apiUrlLooksLikeUrl = /^https?:\/\/[^/\s]+/i.test(configuredApiUrl);
 export const API_URL = (apiUrlLooksLikeUrl ? configuredApiUrl : "http://localhost:3000").replace(/\/$/, "");
