@@ -102,8 +102,7 @@ export function DashboardPage() {
         </div>
 
         <section className="space-y-4 border-t pt-6">
-          <PageHeader title="Reportes y análisis" subtitle="Métricas, tendencias y rendimiento del negocio" />
-          <ReportsContent />
+          <ReportsContent embedded />
         </section>
       </div>
     </DashboardLayout>);

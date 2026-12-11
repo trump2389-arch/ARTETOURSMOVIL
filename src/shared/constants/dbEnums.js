@@ -65,6 +65,7 @@ export const ESTADO_SALIDA_ENUM = [
   "PROGRAMADA",
   "DISPONIBLE",
   "COMPLETA",
+  "EN_CURSO",
   "CANCELADA",
   "FINALIZADA",
 ];
@@ -72,6 +73,7 @@ export const ESTADO_SALIDA_OPTIONS = [
   { value: "PROGRAMADA", label: "Programada" },
   { value: "DISPONIBLE", label: "Disponible" },
   { value: "COMPLETA", label: "Completa" },
+  { value: "EN_CURSO", label: "En curso" },
   { value: "CANCELADA", label: "Cancelada" },
   { value: "FINALIZADA", label: "Finalizada" },
 ];

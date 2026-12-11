@@ -1,4 +1,5 @@
 import { Copy, Eye, Pencil, Trash2, Power } from "lucide-react";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import {
     Table,
@@ -11,6 +12,7 @@ import {
 
 import { StatusBadge } from "@/features/admin/components/StatusBadge";
 import { EmptyState } from "@/features/admin/components/EmptyState";
+import { FloatingTruncatedText } from "@/shared/components/ui/floating-text";
 import { mockCategoriasTour } from "../tourServices";
 import { ESTADO_TOUR_OPTIONS } from "@/shared/constants/dbEnums";
 
@@ -19,18 +21,19 @@ const tourStatusMap = ESTADO_TOUR_OPTIONS.reduce((acc, opt) => {
     return acc;
 }, {});
 
-function getCategoriaNombre(id_categoria) {
-    if (!id_categoria) return "—";
-    const cat = mockCategoriasTour.find(
-        (c) =>
-            c.id_categoria === Number(id_categoria) ||
-            c.id === Number(id_categoria)
-    );
-    return cat ? cat.nombre : "—";
+function getCategoriaNombre(tour, categories = mockCategoriasTour) {
+    if (tour?.categoria_nombre) return tour.categoria_nombre;
+    const id_categoria = tour?.id_categoria;
+    if (!id_categoria) return null;
+    const target = Number(id_categoria);
+    const list = Array.isArray(categories) && categories.length > 0 ? categories : mockCategoriasTour;
+    const cat = list.find((c) => Number(c.id_categoria ?? c.id) === target);
+    return cat ? cat.nombre : null;
 }
 
 export function ToursTableFull({
     items,
+    categories = mockCategoriasTour,
     onDetail,
     onEdit,
     onDelete,
@@ -40,6 +43,7 @@ export function ToursTableFull({
     onSort,
     getSortIcon,
     totalItems,
+    startIndex = 0,
 }) {
     const SortableHeader = ({ field, children }) => (
         <TableHead onClick={() => onSort(field)} className="cursor-pointer select-none">
@@ -54,7 +58,7 @@ export function ToursTableFull({
         <Table>
             <TableHeader>
                 <TableRow>
-                    <TableHead>ID</TableHead>
+                    <TableHead>#</TableHead>
                     <SortableHeader field="nombre">Nombre</SortableHeader>
                     <SortableHeader field="id_categoria">Categoría</SortableHeader>
                     <SortableHeader field="duracion_horas">Duración</SortableHeader>
@@ -69,7 +73,7 @@ export function ToursTableFull({
                 {items.length === 0 ? (
                     <EmptyState message="No se encontraron tours" colSpan={9} />
                 ) : (
-                    items.map((tour) => {
+                    items.map((tour, index) => {
                         const id = tour.id_tour ?? tour.id;
                         const nombre = tour.nombre ?? tour.name;
                         const id_categoria = tour.id_categoria;
@@ -81,14 +85,30 @@ export function ToursTableFull({
                         const precioDisplay = Number(precio || 0);
                         return (
                             <TableRow key={id}>
-                                <TableCell>{id}</TableCell>
-                                <TableCell>
-                                    <div className="font-medium">{nombre}</div>
-                                    <div className="text-xs text-muted-foreground">
-                                        {tour.destino || ""}
+                                <TableCell className="font-mono text-xs text-muted-foreground">#{startIndex + index + 1}</TableCell>
+                                <TableCell className="max-w-[260px]">
+                                    <div className="font-medium truncate" title={nombre}>
+                                        {nombre}
                                     </div>
+                                    <FloatingTruncatedText
+                                        text={tour.destino}
+                                        title={`Destino · ${nombre}`}
+                                        maxChars={38}
+                                        className="max-w-[240px]"
+                                    />
                                 </TableCell>
-                                <TableCell>{getCategoriaNombre(id_categoria)}</TableCell>
+                                <TableCell>
+                                    {(() => {
+                                        const categoriaNombre = getCategoriaNombre(tour, categories);
+                                        return categoriaNombre ? (
+                                            <Badge variant="secondary" className="font-normal">
+                                                {categoriaNombre}
+                                            </Badge>
+                                        ) : (
+                                            <span className="text-xs text-muted-foreground">Sin categoría</span>
+                                        );
+                                    })()}
+                                </TableCell>
                                 <TableCell>
                                     {duracion ? `${duracion} h` : "—"}
                                 </TableCell>
@@ -130,15 +150,17 @@ export function ToursTableFull({
                                         >
                                             <Power className="h-4 w-4" />
                                         </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => onDelete(tour)}
-                                            style={{ color: "#c62828" }}
-                                            title="Eliminar"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </Button>
+                                        {tour.puede_eliminar !== false && (
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => onDelete(tour)}
+                                                style={{ color: "#c62828" }}
+                                                title="Eliminar"
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        )}
                                     </div>
                                 </TableCell>
                             </TableRow>

@@ -49,21 +49,21 @@ export function BirthDateSelect({ value, onChange, minAge = 18, maxYears = 85, d
   };
 
   return (
-    <div className="grid grid-cols-[1fr_1.5fr_1.1fr] gap-2">
+    <div className="grid w-full min-w-0 grid-cols-[minmax(0,0.85fr)_minmax(0,1.45fr)_minmax(0,1.05fr)] gap-2">
       <Select value={day || undefined} onValueChange={(v) => update({ day: v })} disabled={disabled}>
-        <SelectTrigger aria-label="Día"><SelectValue placeholder="Día" /></SelectTrigger>
+        <SelectTrigger className="w-full min-w-0" aria-label="Día"><SelectValue placeholder="Día" /></SelectTrigger>
         <SelectContent className="max-h-52">
           {days.map((d) => <SelectItem key={d} value={d}>{Number(d)}</SelectItem>)}
         </SelectContent>
       </Select>
       <Select value={month || undefined} onValueChange={(v) => update({ month: v })} disabled={disabled}>
-        <SelectTrigger aria-label="Mes"><SelectValue placeholder="Mes" /></SelectTrigger>
+        <SelectTrigger className="w-full min-w-0" aria-label="Mes"><SelectValue placeholder="Mes" /></SelectTrigger>
         <SelectContent className="max-h-52">
           {MONTHS.map((m, i) => <SelectItem key={m} value={pad(i + 1)}>{m}</SelectItem>)}
         </SelectContent>
       </Select>
       <Select value={year || undefined} onValueChange={(v) => update({ year: v })} disabled={disabled}>
-        <SelectTrigger aria-label="Año"><SelectValue placeholder="Año" /></SelectTrigger>
+        <SelectTrigger className="w-full min-w-0" aria-label="Año"><SelectValue placeholder="Año" /></SelectTrigger>
         <SelectContent className="max-h-52">
           {years.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}
         </SelectContent>

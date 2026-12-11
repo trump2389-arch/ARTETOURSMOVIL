@@ -1,4 +1,4 @@
-import { Eye, Pencil, Trash2, Power } from "lucide-react";
+import { Eye, Pencil, Ban, Power } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/components/ui/table";
 
@@ -14,6 +14,7 @@ export function BookingsTableFull({
     onSort,
     getSortIcon,
     totalItems,
+    startIndex = 0,
 }) {
     const SortableHeader = ({ field, children }) => (
         <TableHead onClick={() => onSort(field)} className="cursor-pointer select-none">
@@ -27,7 +28,7 @@ export function BookingsTableFull({
         <Table>
             <TableHeader>
                 <TableRow>
-                    <SortableHeader field="id">ID</SortableHeader>
+                    <TableHead>#</TableHead>
                     <SortableHeader field="customer">Cliente</SortableHeader>
                     <TableHead>Tour</TableHead>
                     <SortableHeader field="date">Fecha / Hora</SortableHeader>
@@ -41,9 +42,9 @@ export function BookingsTableFull({
                 {items.length === 0 ? (
                     <EmptyState message="No se encontraron reservas" colSpan={8} />
                 ) : (
-                    items.map((b) => (
+                    items.map((b, index) => (
                         <TableRow key={b.id}>
-                            <TableCell className="font-mono">#{b.id}</TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground">#{startIndex + index + 1}</TableCell>
                             <TableCell>
                                 <div className="font-medium">{b.customer}</div>
                                 <div className="text-xs text-muted-foreground">{b.phone}</div>
@@ -73,10 +74,11 @@ export function BookingsTableFull({
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => onDelete(b)}
+                                        disabled={(b.status ?? b.estado) === "CANCELADA"}
                                         style={{ color: "#c62828" }}
-                                        title="Eliminar"
+                                        title={(b.status ?? b.estado) === "CANCELADA" ? "Reserva ya anulada" : "Anular reserva"}
                                     >
-                                        <Trash2 className="h-4 w-4" />
+                                        <Ban className="h-4 w-4" />
                                     </Button>
                                 </div>
                             </TableCell>

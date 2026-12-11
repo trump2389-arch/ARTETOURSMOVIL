@@ -79,44 +79,30 @@ export function TourTypesGrid({ types, onDetail }) {
 export function TourTypeDetailDialog({ open, onOpenChange, type }) {
     const c = type;
     if (!c) return null;
+    const isActive =
+        c.activo !== undefined
+            ? Boolean(c.activo)
+            : c.active !== undefined
+              ? Boolean(c.active)
+              : true;
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent>
+            <DialogContent className="sm:max-w-[480px]">
                 <DialogHeader>
-                    <DialogTitle>Detalle Categoría de Tour</DialogTitle>
-                    <DialogDescription>Información de la categoría</DialogDescription>
+                    <DialogTitle>Detalle de Categoría de Tour</DialogTitle>
+                    <DialogDescription>Información en texto de la categoría</DialogDescription>
                 </DialogHeader>
-                <div className="grid grid-cols-2 gap-4 py-4">
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Nombre</Label>
-                        <Input disabled value={c.nombre ?? c.name ?? ""} />
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Estado</Label>
-                        <div className="pt-2">
-                            <StatusBadge
-                                status={
-                                    c.activo !== undefined
-                                        ? String(c.activo)
-                                        : c.active !== undefined
-                                          ? String(c.active)
-                                          : "true"
-                                }
-                                map={activoMap}
-                            />
-                        </div>
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">ID</Label>
-                        <Input disabled value={String(c.id_categoria ?? c.id ?? "")} />
-                    </div>
-                    <div className="col-span-2">
-                        <Label className="text-xs text-muted-foreground">Descripción</Label>
-                        <Input disabled value={c.descripcion ?? c.description ?? ""} />
-                    </div>
+                <div className="space-y-2.5 py-3 text-sm leading-relaxed">
+                    <p><span className="font-semibold">ID:</span> {c.id_categoria ?? c.id ?? "—"}</p>
+                    <p><span className="font-semibold">Nombre:</span> {c.nombre ?? c.name ?? "—"}</p>
+                    <p><span className="font-semibold">Estado:</span> {isActive ? "Activa" : "Inactiva"}</p>
+                    <p><span className="font-semibold">Descripción:</span> {c.descripcion ?? c.description ?? "Sin descripción registrada."}</p>
                 </div>
                 <DialogFooter>
-                    <Button onClick={() => onOpenChange(false)}>Cerrar</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Cerrar
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

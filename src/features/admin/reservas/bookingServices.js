@@ -1,4 +1,5 @@
 import { api, isApiConfigured } from "@/shared/lib/api";
+import { exportStyledExcel } from "@/shared/lib/exportExcel";
 
 const withMockDelay = (data, ms = 250) =>
   new Promise((resolve) => setTimeout(() => resolve(data), ms));
@@ -269,6 +270,12 @@ export const TURISTA_OPTIONS = Array.isArray(mockClientes)
   ? mockClientes.map((c) => ({
       value: c.id_turista ?? c.id,
       label: c.nombre_completo ?? [c.nombre, c.apellido].filter(Boolean).join(" "),
+      nombre: c.nombre ?? c.firstName ?? "",
+      apellido: c.apellido ?? c.lastName ?? "",
+      tipo_documento: c.tipo_documento ?? "CC",
+      numero_documento: c.numero_documento ?? "",
+      fecha_nacimiento: c.fecha_nacimiento ? String(c.fecha_nacimiento).slice(0, 10) : "",
+      nacionalidad: c.nacionalidad ?? "",
       email: c.correo ?? c.email,
       phone: c.telefono ?? c.phone,
     }))
@@ -284,6 +291,7 @@ export function buildSalidaOptions() {
       `${tourNombre} · ${s.fecha_salida ?? s.date} · ${s.hora_salida ?? "09:00"} · ${s.cupos_disponibles ?? 0} cupos disp.`;
     return {
       value: s.id_salida,
+      id_tour: s.id_tour,
       label,
       tourNombre,
       fecha: s.fecha_salida ?? s.date,
@@ -317,6 +325,12 @@ export async function refreshBookingOptions() {
     return {
       value: client.id_turista,
       label,
+      nombre,
+      apellido,
+      tipo_documento: client.tipo_documento ?? "CC",
+      numero_documento: client.numero_documento ?? "",
+      fecha_nacimiento: client.fecha_nacimiento ? String(client.fecha_nacimiento).slice(0, 10) : "",
+      nacionalidad: client.nacionalidad ?? "",
       email: client.correo ?? client.email ?? client.usuarios?.correo ?? "",
       phone: client.telefono ?? client.phone ?? client.usuarios?.telefono ?? "",
     };
@@ -330,6 +344,7 @@ export async function refreshBookingOptions() {
     const guiaNombre = departure.guia_nombre || [guide?.firstName ?? guide?.nombre, guide?.lastName ?? guide?.apellido].filter(Boolean).join(" ");
     return {
       value: departure.id_salida,
+      id_tour: departure.id_tour,
       label: `${tourNombre} · ${fecha} · ${hora} · ${departure.cupos_disponibles} cupos disp.`,
       tourNombre,
       fecha,
@@ -487,10 +502,9 @@ export const bookingServices = {
     return updated;
   },
 
-  async deleteReserva(id_reserva) {
+  async deleteReserva(id_reserva, motivo_cancelacion = "") {
     if (isApiConfigured) {
-      await api.delete(`/bookings/${id_reserva}`);
-      return true;
+      return api.delete(`/bookings/${id_reserva}`, motivo_cancelacion ? { motivo_cancelacion } : undefined);
     }
     const idx = mockReservas.findIndex((r) => r.id_reserva === Number(id_reserva));
     if (idx >= 0) {
@@ -502,15 +516,22 @@ export const bookingServices = {
           mockSalidasTour[sIdx].cupos_disponibles =
             (mockSalidasTour[sIdx].cupos_disponibles ?? 0) + totalPax;
         }
-      }
-      mockReservas.splice(idx, 1);
-      for (let i = mockReservaParticipantes.length - 1; i >= 0; i--) {
-        if (mockReservaParticipantes[i].id_reserva === Number(id_reserva)) {
-          mockReservaParticipantes.splice(i, 1);
-        }
+        mockReservas[idx] = {
+          ...r,
+          estado: "CANCELADA",
+          fecha_cancelacion: new Date().toISOString().slice(0, 16).replace("T", " "),
+          motivo_cancelacion: motivo_cancelacion || "Anulada desde el sistema",
+        };
       }
     }
-    return withMockDelay(true, 250);
+    return withMockDelay(
+      {
+        action: "deactivated",
+        record: idx >= 0 ? mockReservas[idx] : null,
+        message: "La reserva fue anulada correctamente (las reservas no se eliminan físicamente).",
+      },
+      250
+    );
   },
 
   computeStats(reservas, filteredCount) {
@@ -555,39 +576,34 @@ export const bookingServices = {
       "Fecha Reserva",
       "Observaciones",
     ];
-    const csv = [
-      headers.join(","),
-      ...reservas.map((b) =>
-        [
-          b.id_reserva ?? b.id ?? "",
-          b.codigo_reserva ?? "",
-          `"${b.turista_nombre ?? ""}"`,
-          `"${b.turista_correo ?? ""}"`,
-          `"${b.turista_telefono ?? ""}"`,
-          `"${b.salida_tour_nombre ?? ""}"`,
-          b.salida_fecha ?? "",
-          b.salida_hora ?? "",
-          b.cantidad_adultos ?? 0,
-          b.cantidad_ninos ?? 0,
-          Number(b.precio_unitario ?? 0),
-          Number(b.descuento ?? 0),
-          Number(b.subtotal ?? 0),
-          Number(b.total ?? 0),
-          b.estado ?? "",
-          `"${(b.motivo_cancelacion ?? "").replace(/"/g, '""')}"`,
-          `"${b.guia_nombre ?? ""}"`,
-          b.fecha_reserva ?? "",
-          `"${(b.observaciones ?? "").replace(/"/g, '""')}"`,
-        ].join(",")
-      ),
-    ].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `reservas-${new Date().toISOString().split("T")[0]}.csv`;
-    a.click();
-    window.URL.revokeObjectURL(url);
+    const rows = reservas.map((b) => [
+      Number(b.id_reserva ?? b.id ?? 0),
+      b.codigo_reserva ?? "",
+      b.turista_nombre ?? "",
+      b.turista_correo ?? "",
+      b.turista_telefono ?? "",
+      b.salida_tour_nombre ?? "",
+      b.salida_fecha ?? "",
+      b.salida_hora ?? "",
+      Number(b.cantidad_adultos ?? 0),
+      Number(b.cantidad_ninos ?? 0),
+      Number(b.precio_unitario ?? 0),
+      Number(b.descuento ?? 0),
+      Number(b.subtotal ?? 0),
+      Number(b.total ?? 0),
+      b.estado ?? "",
+      b.motivo_cancelacion ?? "",
+      b.guia_nombre ?? "",
+      b.fecha_reserva ?? "",
+      b.observaciones ?? "",
+    ]);
+    exportStyledExcel({
+      filename: "reservas",
+      sheetName: "Reservas",
+      title: "Listado de Reservas",
+      headers,
+      rows,
+    });
   },
 };
 

@@ -22,9 +22,9 @@ import { PaymentDeleteDialog } from "../components/PaymentDeleteDialog";
 
 const STATUS_OPTIONS = [
     { value: "all", label: "Todos" },
-    { value: "completed", label: "Completados" },
-    { value: "pending", label: "Pendientes" },
-    { value: "partial", label: "Parciales" },
+    { value: "pending", label: "En revisión" },
+    { value: "completed", label: "Aprobados" },
+    { value: "rejected", label: "Rechazados" },
 ];
 
 export function PaymentsPage() {
@@ -100,17 +100,21 @@ export function PaymentsPage() {
                             onDetail={state.dialogs.openDetail}
                             onEdit={state.openEdit}
                             onDelete={state.dialogs.openDelete}
+                            onApprove={(p) => state.handleReviewPayment(p, "APROBADO")}
                             onToggleStatus={state.handleToggleStatus}
                             sortField={state.sortable.sortField}
                             onSort={state.sortable.handleSort}
                             getSortIcon={state.sortable.getSortIcon}
                             totalItems={state.pagination.totalItems}
+                            startIndex={state.pagination.startIndex}
                         />
                         <TablePagination
                             currentPage={state.pagination.currentPage}
                             totalPages={state.pagination.totalPages}
                             totalItems={state.pagination.totalItems}
+                            itemsPerPage={state.pagination.itemsPerPage}
                             onPageChange={state.pagination.goToPage}
+                            onItemsPerPageChange={state.pagination.setItemsPerPage}
                             itemsLabel="abonos"
                         />
                     </CardContent>
@@ -138,6 +142,8 @@ export function PaymentsPage() {
                 open={state.dialogs.isDetailOpen}
                 onOpenChange={state.dialogs.setIsDetailOpen}
                 payment={state.dialogs.selectedItem}
+                onApprove={(p) => state.handleReviewPayment(p, "APROBADO")}
+                onReject={(p, motivo) => state.handleReviewPayment(p, "RECHAZADO", motivo)}
             />
 
             <PaymentDeleteDialog

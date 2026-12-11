@@ -1,4 +1,5 @@
 import { api, isApiConfigured } from "@/shared/lib/api";
+import { exportStyledExcel } from "@/shared/lib/exportExcel";
 import { ESTADO_USUARIO_OPTIONS } from "@/shared/constants/dbEnums";
 
 const withMockDelay = async (data) => data;
@@ -178,6 +179,7 @@ export const emptyClientForm = {
   firstName: "",
   lastName: "",
   correo: "",
+  password: "",
   telefono: "",
   estado: "ACTIVO",
 
@@ -312,12 +314,11 @@ export const clientServices = {
 
   async deleteCliente(id_turista) {
     if (isApiConfigured) {
-      await api.delete(`/clients/${id_turista}`);
-      return true;
+      return api.delete(`/clients/${id_turista}`);
     }
     const idx = mockClientes.findIndex((c) => c.id_turista === Number(id_turista));
     if (idx >= 0) mockClientes.splice(idx, 1);
-    return withMockDelay(true, 250);
+    return withMockDelay({ action: "deleted" }, 250);
   },
 
   computeStats(clientes, filteredCount) {
@@ -351,7 +352,7 @@ export const clientServices = {
       "Apellido",
       "Correo",
       "Teléfono",
-      "Estado Usuario",
+      "Estado",
       "Tipo Doc",
       "Número Doc",
       "Fecha Nacimiento",
@@ -368,41 +369,36 @@ export const clientServices = {
       "Fecha Registro",
       "Última Reserva",
     ];
-    const csv = [
-      headers.join(","),
-      ...clientes.map((c) =>
-        [
-          c.id_turista ?? c.id ?? "",
-          `"${c.firstName ?? c.nombre ?? ""}"`,
-          `"${c.lastName ?? c.apellido ?? ""}"`,
-          `"${c.correo ?? ""}"`,
-          `"${c.telefono ?? ""}"`,
-          c.estado ?? "",
-          c.tipo_documento ?? "",
-          `"${c.numero_documento ?? ""}"`,
-          c.fecha_nacimiento ?? "",
-          c.genero ?? "",
-          `"${c.nacionalidad ?? ""}"`,
-          `"${c.pais_residencia ?? ""}"`,
-          `"${c.ciudad_residencia ?? ""}"`,
-          `"${(c.direccion ?? "").replace(/"/g, '""')}"`,
-          `"${c.contacto_emergencia_nombre ?? ""}"`,
-          `"${c.contacto_emergencia_telefono ?? ""}"`,
-          `"${c.contacto_emergencia_parentesco ?? ""}"`,
-          c.cantidad_reservas ?? 0,
-          c.gasto_total ?? 0,
-          c.fecha_registro ?? "",
-          c.ultima_reserva ?? "",
-        ].join(",")
-      ),
-    ].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `clientes-${new Date().toISOString().split("T")[0]}.csv`;
-    a.click();
-    window.URL.revokeObjectURL(url);
+    const rows = clientes.map((c) => [
+      Number(c.id_turista ?? c.id ?? 0),
+      c.firstName ?? c.nombre ?? "",
+      c.lastName ?? c.apellido ?? "",
+      c.correo ?? "",
+      c.telefono ?? "",
+      c.estado ?? "",
+      c.tipo_documento ?? "",
+      c.numero_documento ?? "",
+      c.fecha_nacimiento ?? "",
+      c.genero ?? "",
+      c.nacionalidad ?? "",
+      c.pais_residencia ?? "",
+      c.ciudad_residencia ?? "",
+      c.direccion ?? "",
+      c.contacto_emergencia_nombre ?? "",
+      c.contacto_emergencia_telefono ?? "",
+      c.contacto_emergencia_parentesco ?? "",
+      Number(c.cantidad_reservas ?? 0),
+      Number(c.gasto_total ?? 0),
+      c.fecha_registro ?? "",
+      c.ultima_reserva ?? "",
+    ]);
+    exportStyledExcel({
+      filename: "clientes",
+      sheetName: "Clientes",
+      title: "Base de Datos de Clientes",
+      headers,
+      rows,
+    });
   },
 };
 

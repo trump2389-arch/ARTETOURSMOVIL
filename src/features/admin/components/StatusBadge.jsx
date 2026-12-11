@@ -27,11 +27,21 @@ export const guideStatusMap = {
 };
 export const paymentStatusMap = {
     paid: { label: "Pagado", variant: "default" },
-    completed: { label: "Completado", variant: "default" },
-    pending: { label: "Pendiente", variant: "secondary" },
+    completed: { label: "Aprobado", variant: "default" },
+    APROBADO: { label: "Aprobado", variant: "default" },
+    pending: { label: "En revisión", variant: "secondary" },
+    PENDIENTE: { label: "En revisión", variant: "secondary" },
+    rejected: { label: "Rechazado", variant: "destructive" },
+    RECHAZADO: { label: "Rechazado", variant: "destructive" },
     partial: { label: "Parcial", variant: "outline" },
 };
 export const groupStatusMap = {
+    PROGRAMADA: { label: "Programada", variant: "secondary" },
+    DISPONIBLE: { label: "Disponible", variant: "default" },
+    COMPLETA: { label: "Completa", variant: "outline" },
+    EN_CURSO: { label: "En curso", variant: "default" },
+    FINALIZADA: { label: "Finalizada", variant: "outline" },
+    CANCELADA: { label: "Cancelada", variant: "destructive" },
     confirmed: { label: "Confirmado", variant: "default" },
     pending: { label: "Pendiente", variant: "secondary" },
     completed: { label: "Completado", variant: "outline" },

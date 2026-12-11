@@ -79,11 +79,22 @@ export function useSalesPage() {
         if (!dialogs.selectedItem) return;
         const id = dialogs.selectedItem.id_venta ?? dialogs.selectedItem.id;
         try {
-            await paymentServices.deleteVenta(id);
-            crud.setItems((items) => items.filter((item) => Number(item.id) !== Number(id)));
+            const res = await paymentServices.deleteVenta(id);
+            if (res?.action === "deactivated") {
+                crud.setItems((items) =>
+                    items.map((item) =>
+                        Number(item.id_venta ?? item.id) === Number(id)
+                            ? { ...item, estado: "CANCELADA", status: "cancelled" }
+                            : item
+                    )
+                );
+                toast.warning(res.message || "No se puede eliminar, la venta fue cancelada porque tiene registros asociados.");
+            } else {
+                crud.setItems((items) => items.filter((item) => Number(item.id) !== Number(id)));
+                toast.success(res?.message || "Venta eliminada exitosamente");
+            }
             if (isApiConfigured) await refreshPaymentCatalogs().catch(() => {});
             dialogs.closeDelete();
-            toast.success("Venta eliminada exitosamente");
         } catch (error) { toast.error(error.message || "No se pudo eliminar la venta"); }
     }, [crud, dialogs]);
 
@@ -136,7 +147,7 @@ export function useSalesPage() {
 
     const handleExportCSV = useCallback(() => {
         paymentServices.exportSalesCSV(search.filteredData);
-        toast.success("Datos exportados a CSV");
+        toast.success("Datos exportados a Excel");
     }, [search]);
 
     const stats = paymentServices.computeSalesStats(crud.items, search.filteredData.length);
@@ -251,16 +262,51 @@ export function usePaymentsPage() {
         if (!dialogs.selectedItem) return;
         const id = dialogs.selectedItem.id_abono ?? dialogs.selectedItem.id;
         try {
-            await paymentServices.deleteAbono(id);
-            crud.setItems((items) => items.filter((item) => Number(item.id) !== Number(id)));
+            const res = await paymentServices.deleteAbono(id);
+            if (res?.action === "deactivated") {
+                toast.warning(res.message || "No se puede eliminar, el abono fue desactivado porque tiene registros asociados.");
+            } else {
+                crud.setItems((items) => items.filter((item) => Number(item.id) !== Number(id)));
+                toast.success(res?.message || "Abono eliminado exitosamente");
+            }
             if (isApiConfigured) await refreshPaymentCatalogs().catch(() => {});
             dialogs.closeDelete();
-            toast.success("Abono eliminado exitosamente");
         } catch (error) { toast.error(error.message || "No se pudo eliminar el abono"); }
     }, [crud, dialogs]);
 
+    const handleReviewPayment = useCallback(async (payment, decision, motivoRechazo = "") => {
+        const id = payment?.id_abono ?? payment?.id;
+        if (!id) return null;
+        try {
+            const updated = await paymentServices.reviewAbono(id, decision, motivoRechazo);
+            if (!updated) return null;
+            if (isApiConfigured) {
+                const refreshed = await paymentServices.getAllAbonosConVenta();
+                crud.setItems(refreshed);
+                void refreshPaymentCatalogs().catch(() => {});
+            } else {
+                crud.setItems((items) =>
+                    items.map((item) => (Number(item.id_abono ?? item.id) === Number(id) ? updated : item))
+                );
+            }
+            if (dialogs.selectedItem && Number(dialogs.selectedItem.id_abono ?? dialogs.selectedItem.id) === Number(id)) {
+                dialogs.openDetail(updated);
+            }
+            const resStatusText = updated.reserva_estado ? ` Estado de reserva: ${updated.reserva_estado}.` : "";
+            toast.success(
+                decision === "APROBADO"
+                    ? `Pago aprobado exitosamente.${resStatusText}`
+                    : `Pago rechazado.${resStatusText}`
+            );
+            return updated;
+        } catch (error) {
+            toast.error(error.message || "No se pudo actualizar la revisión del pago");
+            return null;
+        }
+    }, [crud, dialogs]);
+
     const handleToggleStatus = useCallback((payment) => {
-        toast.info("Los abonos registrados no tienen un estado editable; puedes corregir o eliminar el registro.");
+        toast.info("Usa el detalle del abono para revisar el comprobante y aprobar o rechazar el pago.");
     }, []);
 
     const openCreate = useCallback(() => {
@@ -291,7 +337,7 @@ export function usePaymentsPage() {
 
     const handleExportCSV = useCallback(() => {
         paymentServices.exportPaymentsCSV(search.filteredData);
-        toast.success("Datos exportados a CSV");
+        toast.success("Datos exportados a Excel");
     }, [search]);
 
     const stats = paymentServices.computePaymentsStats(crud.items, search.filteredData.length);
@@ -312,6 +358,7 @@ export function usePaymentsPage() {
         handleCreate,
         handleEdit,
         handleDelete,
+        handleReviewPayment,
         handleToggleStatus,
         openCreate,
         openEdit,

@@ -56,15 +56,15 @@ export function RolesPage() {
 
         <Card>
           <CardContent className="pt-6">
-            <RolesTableFull items={state.items} onDetail={state.dialogs.openDetail} onEdit={state.openEdit} onDelete={state.dialogs.openDelete} onToggleStatus={state.handleToggleStatus} onPermissions={state.openPermissions} sortField={state.sortable.sortField} onSort={state.sortable.handleSort} getSortIcon={state.sortable.getSortIcon} totalItems={state.pagination.totalItems}/>
-            <TablePagination currentPage={state.pagination.currentPage} totalPages={state.pagination.totalPages} totalItems={state.pagination.totalItems} onPageChange={state.pagination.goToPage} itemsLabel="roles"/>
+            <RolesTableFull items={state.items} onDetail={state.dialogs.openDetail} onEdit={state.openEdit} onDelete={state.dialogs.openDelete} onToggleStatus={state.handleToggleStatus} onPermissions={state.openPermissions} sortField={state.sortable.sortField} onSort={state.sortable.handleSort} getSortIcon={state.sortable.getSortIcon} totalItems={state.pagination.totalItems} startIndex={state.pagination.startIndex}/>
+            <TablePagination currentPage={state.pagination.currentPage} totalPages={state.pagination.totalPages} totalItems={state.pagination.totalItems} itemsPerPage={state.pagination.itemsPerPage} onPageChange={state.pagination.goToPage} onItemsPerPageChange={state.pagination.setItemsPerPage} itemsLabel="roles"/>
           </CardContent>
         </Card>
       </div>
 
-      <RoleCreateDialog open={state.dialogs.isCreateOpen} onOpenChange={state.dialogs.setIsCreateOpen} formData={state.formData} onSubmit={state.handleCreate}/>
+      <RoleCreateDialog open={state.dialogs.isCreateOpen} onOpenChange={state.dialogs.setIsCreateOpen} formData={state.formData} onSubmit={state.handleCreate} existingRoles={state.roles}/>
 
-      <RoleCreateDialog open={state.dialogs.isEditOpen} onOpenChange={state.dialogs.setIsEditOpen} formData={state.formData} onSubmit={state.handleEdit} isEdit/>
+      <RoleCreateDialog open={state.dialogs.isEditOpen} onOpenChange={state.dialogs.setIsEditOpen} formData={state.formData} onSubmit={state.handleEdit} isEdit existingRoles={state.roles} editingRoleId={state.dialogs.selectedItem?.id}/>
 
       <RolePermissionsDialog
         open={Boolean(state.permissionRole)}

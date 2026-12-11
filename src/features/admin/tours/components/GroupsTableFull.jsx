@@ -42,6 +42,7 @@ export function GroupsTableFull({
     onSort,
     getSortIcon,
     totalItems,
+    startIndex = 0,
 }) {
     const SortableHeader = ({ field, children }) => (
         <TableHead onClick={() => onSort(field)} className="cursor-pointer select-none">
@@ -56,7 +57,7 @@ export function GroupsTableFull({
         <Table>
             <TableHeader>
                 <TableRow>
-                    <SortableHeader field="id_salida">ID</SortableHeader>
+                    <TableHead>#</TableHead>
                     <SortableHeader field="id_tour">Tour</SortableHeader>
                     <SortableHeader field="id_guia">Guía</SortableHeader>
                     <SortableHeader field="fecha_salida">Fecha</SortableHeader>
@@ -70,14 +71,14 @@ export function GroupsTableFull({
                 {items.length === 0 ? (
                     <EmptyState message="No se encontraron salidas" colSpan={8} />
                 ) : (
-                    items.map((s) => {
+                    items.map((s, index) => {
                         const disp = s.cupos_disponibles ?? s.cupo_maximo;
                         const max = s.cupo_maximo ?? 0;
                         const pct = max > 0 ? Math.round(((max - disp) / max) * 100) : 0;
                         return (
                             <TableRow key={s.id_salida ?? s.id}>
-                                <TableCell className="font-mono text-xs">
-                                    #{s.id_salida ?? s.id}
+                                <TableCell className="font-mono text-xs text-muted-foreground">
+                                    #{startIndex + index + 1}
                                 </TableCell>
                                 <TableCell>
                                     <div className="font-medium">
@@ -136,7 +137,7 @@ export function GroupsTableFull({
                                                 <Pencil className="h-4 w-4" />
                                             </Button>
                                         )}
-                                        {onDelete && (
+                                        {onDelete && s.puede_eliminar !== false && (
                                             <Button
                                                 variant="ghost"
                                                 size="sm"

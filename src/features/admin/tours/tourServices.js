@@ -1,4 +1,5 @@
-import { api, isApiConfigured } from "@/shared/lib/api";
+import { api, API_URL, isApiConfigured } from "@/shared/lib/api";
+import { exportStyledExcel } from "@/shared/lib/exportExcel";
 
 const withMockDelay = (data, ms = 250) =>
     new Promise((resolve) => setTimeout(() => resolve(data), ms));
@@ -216,10 +217,14 @@ export function getStoredTours() {
 
 export function persistStoredTours(nextTours) {
     syncMockTours(nextTours);
-    if (typeof window === "undefined") {
+    if (typeof window === "undefined" || isApiConfigured) {
         return;
     }
-    window.localStorage.setItem(TOURS_STORAGE_KEY, JSON.stringify(nextTours));
+    try {
+        window.localStorage.setItem(TOURS_STORAGE_KEY, JSON.stringify(nextTours));
+    } catch {
+        // Ignorar si localStorage alcanza su cuota
+    }
 }
 
 export const mockSalidasTour = [
@@ -307,6 +312,7 @@ export const mockResenasTour = [
 
 export const emptyTourForm = {
     nombre: "",
+    imagen_url: "",
     id_categoria: null,
     duracion_horas: "",
     capacidad_maxima: 12,
@@ -371,17 +377,54 @@ export const TOUR_STATUS_OPTIONS = [
     ...ESTADO_TOUR_OPTIONS,
 ];
 
-export function getTourImageUrl(tour) {
-    if (!tour) return "";
-    if (tour.imagen_url) return tour.imagen_url;
-    if (tour.image_url) return tour.image_url;
-    if (tour.foto_url) return tour.foto_url;
-    if (Array.isArray(tour.tour_imagenes) && tour.tour_imagenes.length > 0) {
-        const principal = tour.tour_imagenes.find((image) => image.principal);
-        const candidate = principal ?? tour.tour_imagenes[0];
-        return candidate?.url ?? candidate?.imagen_url ?? candidate?.foto_url ?? "";
+const FALLBACK_TOUR_IMAGES = [
+    "https://images.unsplash.com/photo-1671240434571-a21d691f713b?w=800&h=500&fit=crop&auto=format",
+    "https://images.unsplash.com/photo-1693669029454-ab14dd80faaa?w=800&h=500&fit=crop&auto=format",
+    "https://images.unsplash.com/photo-1665419381995-0154f249f41f?w=800&h=500&fit=crop&auto=format",
+    "https://images.unsplash.com/photo-1723693407562-bb4fcae76797?w=800&h=500&fit=crop&auto=format",
+    "https://images.unsplash.com/photo-1661625136635-e77e5e217c59?w=800&h=500&fit=crop&auto=format",
+    "https://images.unsplash.com/photo-1672851612770-f969b3efc02d?w=800&h=500&fit=crop&auto=format",
+    "https://images.unsplash.com/photo-1731560818287-9186c6f18e29?w=800&h=500&fit=crop&auto=format",
+];
+
+function isUsableImageUrl(url) {
+    const clean = String(url ?? "").trim();
+    if (!clean) return false;
+    if (/ejemplo\.com/i.test(clean)) return false;
+    return /^(https?:\/\/|data:image\/|\/)/i.test(clean);
+}
+
+export function resolveTourAssetUrl(url) {
+    const clean = String(url ?? "").trim();
+    if (!clean) return "";
+    if (clean.startsWith("/public/") && API_URL) {
+        return `${API_URL.replace(/\/$/, "")}${clean}`;
     }
-    return "";
+    return clean;
+}
+
+export function getTourImageUrl(tour) {
+    if (!tour) return FALLBACK_TOUR_IMAGES[0];
+    if (isUsableImageUrl(tour.imagen_url)) return resolveTourAssetUrl(tour.imagen_url);
+    if (isUsableImageUrl(tour.image_url)) return resolveTourAssetUrl(tour.image_url);
+    if (isUsableImageUrl(tour.foto_url)) return resolveTourAssetUrl(tour.foto_url);
+    if (Array.isArray(tour.tour_imagenes) && tour.tour_imagenes.length > 0) {
+        const validImages = tour.tour_imagenes.filter((image) =>
+            isUsableImageUrl(image?.url ?? image?.imagen_url ?? image?.foto_url)
+        );
+        const principal = validImages.find((image) => image.principal);
+        const candidate = principal ?? validImages[0];
+        const found = candidate?.url ?? candidate?.imagen_url ?? candidate?.foto_url ?? "";
+        if (isUsableImageUrl(found)) return resolveTourAssetUrl(found);
+    }
+    const haystack = `${tour.nombre ?? tour.name ?? ""} ${tour.destino ?? ""}`.toLowerCase();
+    if (haystack.includes("comuna 13") || haystack.includes("grafiti")) return FALLBACK_TOUR_IMAGES[1];
+    if (haystack.includes("centro") || haystack.includes("botero") || haystack.includes("histór") || haystack.includes("histor")) return FALLBACK_TOUR_IMAGES[2];
+    if (haystack.includes("gastronom") || haystack.includes("food") || haystack.includes("paisa")) return FALLBACK_TOUR_IMAGES[3];
+    if (haystack.includes("arte") || haystack.includes("pint") || haystack.includes("museo")) return FALLBACK_TOUR_IMAGES[4];
+    if (haystack.includes("peñol") || haystack.includes("guatap") || haystack.includes("arví") || haystack.includes("arvi")) return FALLBACK_TOUR_IMAGES[5];
+    const seed = Math.abs(Number(tour.id_tour ?? tour.id ?? 0)) || 0;
+    return FALLBACK_TOUR_IMAGES[seed % FALLBACK_TOUR_IMAGES.length];
 }
 
 export function getTourReviewStats(tourId) {
@@ -430,12 +473,11 @@ export const tourServices = {
 
     async deleteTour(id_tour) {
         if (isApiConfigured) {
-            await api.delete(`/tours/${id_tour}`);
-            return true;
+            return api.delete(`/tours/${id_tour}`);
         }
         const idx = mockTours.findIndex((t) => t.id_tour === Number(id_tour));
         if (idx >= 0) mockTours.splice(idx, 1);
-        return withMockDelay(true, 250);
+        return withMockDelay({ action: "deleted" }, 250);
     },
 
     async fetchCategoriasTour() {
@@ -467,14 +509,13 @@ export const tourServices = {
 
     async deleteCategoriaTour(id_categoria) {
         if (isApiConfigured) {
-            await api.delete(`/tour-categories/${id_categoria}`);
-            return true;
+            return api.delete(`/tour-categories/${id_categoria}`);
         }
         const idx = mockCategoriasTour.findIndex(
             (c) => c.id_categoria === Number(id_categoria)
         );
         if (idx >= 0) mockCategoriasTour.splice(idx, 1);
-        return withMockDelay(true, 250);
+        return withMockDelay({ action: "deleted" }, 250);
     },
 
     async fetchSalidasTour() {
@@ -506,14 +547,13 @@ export const tourServices = {
 
     async deleteSalidaTour(id_salida) {
         if (isApiConfigured) {
-            await api.delete(`/departures/${id_salida}`);
-            return true;
+            return api.delete(`/departures/${id_salida}`);
         }
         const idx = mockSalidasTour.findIndex(
             (s) => s.id_salida === Number(id_salida)
         );
         if (idx >= 0) mockSalidasTour.splice(idx, 1);
-        return withMockDelay(true, 250);
+        return withMockDelay({ action: "deleted" }, 250);
     },
 
     computeTourStats(tours, filteredCount) {
@@ -582,101 +622,87 @@ export const tourServices = {
         const headers = [
             "ID",
             "Nombre",
-            "Categoria ID",
-            "Duracion",
+            "Categoría",
+            "Duración (h)",
             "Capacidad",
-            "Precio",
+            "Precio Base",
             "Estado",
-            "Descripcion",
-            "Punto Encuentro",
+            "Descripción",
+            "Punto de Encuentro",
             "Destino",
         ];
-        const csv = [
-            headers.join(","),
-            ...tours.map((t) =>
-                [
-                    t.id_tour ?? t.id,
-                    t.nombre ?? t.name,
-                    t.id_categoria ?? "",
-                    t.duracion_horas ?? t.duration,
-                    t.capacidad_maxima ?? t.capacity,
-                    t.precio_base ?? t.price,
-                    t.estado ?? t.status,
-                    `"${(t.descripcion ?? "").replace(/"/g, '""')}"`,
-                    `"${(t.punto_encuentro ?? "").replace(/"/g, '""')}"`,
-                    `"${(t.destino ?? "").replace(/"/g, '""')}"`,
-                ].join(",")
-            ),
-        ].join("\n");
-        const blob = new Blob([csv], { type: "text/csv" });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `tours-${new Date().toISOString().split("T")[0]}.csv`;
-        a.click();
+        const rows = tours.map((t) => [
+            Number(t.id_tour ?? t.id ?? 0),
+            t.nombre ?? t.name ?? "",
+            t.categoria_nombre ??
+                mockCategoriasTour.find((c) => Number(c.id_categoria ?? c.id) === Number(t.id_categoria))?.nombre ??
+                "Sin categoría",
+            Number(t.duracion_horas ?? t.duration ?? 0),
+            Number(t.capacidad_maxima ?? t.capacity ?? 0),
+            Number(t.precio_base ?? t.price ?? 0),
+            t.estado ?? t.status ?? "",
+            t.descripcion ?? "",
+            t.punto_encuentro ?? "",
+            t.destino ?? "",
+        ]);
+        exportStyledExcel({
+            filename: "tours",
+            sheetName: "Tours",
+            title: "Catálogo de Tours",
+            headers,
+            rows,
+        });
     },
 
     exportSalidasCSV(salidas) {
         const headers = [
             "ID",
-            "Tour ID",
-            "Guia ID",
+            "Tour",
+            "Guía",
             "Fecha",
             "Hora Salida",
             "Hora Fin",
-            "Cupo Max",
-            "Disponibles",
+            "Cupo Máximo",
+            "Cupos Disponibles",
             "Estado",
             "Observaciones",
         ];
-        const csv = [
-            headers.join(","),
-            ...salidas.map((s) =>
-                [
-                    s.id_salida ?? s.id,
-                    s.id_tour ?? "",
-                    s.id_guia ?? "",
-                    s.fecha_salida ?? s.date,
-                    s.hora_salida ?? s.startTime,
-                    s.hora_finalizacion ?? "",
-                    s.cupo_maximo ?? s.maxCapacity,
-                    s.cupos_disponibles ?? "",
-                    s.estado ?? s.status,
-                    `"${(s.observaciones ?? "").replace(/"/g, '""')}"`,
-                ].join(",")
-            ),
-        ].join("\n");
-        const blob = new Blob([csv], { type: "text/csv" });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `salidas-tour-${
-            new Date().toISOString().split("T")[0]
-        }.csv`;
-        a.click();
+        const rows = salidas.map((s) => [
+            Number(s.id_salida ?? s.id ?? 0),
+            s.tour_nombre || mockTours.find((t) => Number(t.id_tour) === Number(s.id_tour))?.nombre || s.id_tour || "",
+            s.guia_nombre || s.id_guia || "Sin asignar",
+            s.fecha_salida ?? s.date ?? "",
+            s.hora_salida ?? s.startTime ?? "",
+            s.hora_finalizacion ?? "",
+            Number(s.cupo_maximo ?? s.maxCapacity ?? 0),
+            Number(s.cupos_disponibles ?? 0),
+            s.estado ?? s.status ?? "",
+            s.observaciones ?? "",
+        ]);
+        exportStyledExcel({
+            filename: "salidas-tour",
+            sheetName: "Salidas",
+            title: "Programación de Salidas",
+            headers,
+            rows,
+        });
     },
 
     exportCategoriasCSV(categorias) {
-        const headers = ["ID", "Nombre", "Descripcion", "Activo"];
-        const csv = [
-            headers.join(","),
-            ...categorias.map((c) =>
-                [
-                    c.id_categoria ?? c.id,
-                    c.nombre ?? c.name,
-                    `"${(c.descripcion ?? "").replace(/"/g, '""')}"`,
-                    c.activo ? "Sí" : "No",
-                ].join(",")
-            ),
-        ].join("\n");
-        const blob = new Blob([csv], { type: "text/csv" });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `categorias-tour-${
-            new Date().toISOString().split("T")[0]
-        }.csv`;
-        a.click();
+        const headers = ["ID", "Nombre", "Descripción", "Activo"];
+        const rows = categorias.map((c) => [
+            Number(c.id_categoria ?? c.id ?? 0),
+            c.nombre ?? c.name ?? "",
+            c.descripcion ?? "",
+            c.activo ? "Sí" : "No",
+        ]);
+        exportStyledExcel({
+            filename: "categorias-tour",
+            sheetName: "Categorías",
+            title: "Categorías de Tours",
+            headers,
+            rows,
+        });
     },
 };
 

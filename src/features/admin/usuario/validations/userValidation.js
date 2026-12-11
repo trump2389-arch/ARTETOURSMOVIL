@@ -5,6 +5,7 @@ import {
   optionalPhoneSchema,
   requiredBigIntSchema,
   estadoUsuarioSchema,
+  tipoDocumentoSchema,
   nonEmptyArraySchema,
   optionalLongText,
   requiredString,
@@ -13,20 +14,25 @@ import {
 } from "@/shared/validations/sharedSchemas";
 
 const cedulaSchema = z
-  .string({ required_error: "La cédula es obligatoria.", invalid_type_error: "La cédula es obligatoria." })
+  .string({ required_error: "El número de documento es obligatorio.", invalid_type_error: "El número de documento es obligatorio." })
   .trim()
-  .min(1, "La cédula es obligatoria.")
-  .regex(/^\d+$/, "La cédula solo puede contener números.")
-  .min(6, "La cédula debe tener al menos 6 dígitos.")
-  .max(10, "La cédula no puede tener más de 10 dígitos.");
+  .min(1, "El número de documento es obligatorio.")
+  .regex(/^[A-Za-z0-9-]+$/, "El documento solo puede contener letras o números.")
+  .min(5, "El documento debe tener al menos 5 caracteres.")
+  .max(20, "El documento no puede tener más de 20 caracteres.");
 
 const telefonoSoloNumeros = optionalPhoneSchema;
 
 export const userCreateSchema = z.object({
+  tipo_documento: tipoDocumentoSchema,
   cedula: cedulaSchema,
   firstName: nameSchema("Nombre obligatorio"),
   lastName: nameSchema("Apellido obligatorio"),
   correo: emailLowercaseSchema,
+  password: z
+    .string({ required_error: "La contraseña es obligatoria." })
+    .trim()
+    .min(8, "La contraseña debe tener al menos 8 caracteres."),
   telefono: telefonoSoloNumeros,
   rolId: requiredBigIntSchema("Seleccione un rol."),
   estado: estadoUsuarioSchema,
@@ -35,10 +41,18 @@ export const userCreateSchema = z.object({
 });
 
 export const userEditSchema = z.object({
+  tipo_documento: tipoDocumentoSchema,
   cedula: cedulaSchema,
   firstName: nameSchema("Nombre obligatorio"),
   lastName: nameSchema("Apellido obligatorio"),
   correo: emailLowercaseSchema,
+  password: z
+    .string()
+    .trim()
+    .optional()
+    .refine((val) => !val || val.length >= 8, {
+      message: "La contraseña debe tener al menos 8 caracteres.",
+    }),
   telefono: telefonoSoloNumeros,
   rolId: requiredBigIntSchema("Seleccione un rol."),
   estado: estadoUsuarioSchema,
@@ -47,7 +61,7 @@ export const userEditSchema = z.object({
 });
 
 export const roleSchema = z.object({
-  nombre: shortTextSchema("Nombre rol", 50),
+  nombre: shortTextSchema("Nombre rol", 50).transform((v) => v.trim().toLocaleUpperCase("es-CO")),
   descripcion: optionalLongText(255),
   activo: z.boolean().default(true),
   permisosIds: z.array(requiredBigIntSchema()).default([]),

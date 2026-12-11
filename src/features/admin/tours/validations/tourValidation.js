@@ -18,6 +18,16 @@ import {
 
 export const tourSchema = z.object({
   nombre: shortTextSchema("Nombre del tour es obligatorio.", 150),
+  imagen_url: z.union([z.string(), z.null(), z.undefined()])
+    .transform((v) => String(v ?? "").trim())
+    .refine(
+      (v) =>
+        !v ||
+        /^https?:\/\//i.test(v) ||
+        /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(v) ||
+        /^\/public\/tours\/\d+\/imagen/i.test(v),
+      "Ingresa una URL válida (https://...) o sube una imagen JPG, PNG o WEBP."
+    ),
   id_categoria: requiredBigIntSchema("Seleccione una categoría."),
   duracion_horas: z.union([z.number(), z.string(), z.null(), z.undefined()])
     .transform((v) => {

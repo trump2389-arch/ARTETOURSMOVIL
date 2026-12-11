@@ -20,6 +20,9 @@ export const guideSchema = z.object({
     firstName: nameSchema("Nombre es obligatorio."),
     lastName: nameSchema("Apellido es obligatorio."),
     correo: emailLowercaseSchema,
+    password: z.string().trim().optional().refine((val) => !val || val.length >= 8, {
+        message: "La contraseña debe tener al menos 8 caracteres.",
+    }),
     telefono: optionalPhoneSchema,
     estado: estadoUsuarioSchema,
     tipo_documento: tipoDocumentoSchema,

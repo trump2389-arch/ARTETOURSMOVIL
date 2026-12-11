@@ -7,6 +7,7 @@ import { useDialogs } from "@/features/admin/hooks/useDialogs";
 import { usePagination } from "@/features/admin/hooks/usePagination";
 import { useSortableTable } from "@/features/admin/hooks/useSortableTable";
 import { isApiConfigured } from "@/shared/lib/api";
+import { exportStyledExcel } from "@/shared/lib/exportExcel";
 
 export function useUsersPage() {
     const crud = useCrudState(isApiConfigured ? [] : mockUsers, { name: "Usuario" });
@@ -61,17 +62,37 @@ export function useUsersPage() {
     const handleDelete = useCallback(async () => {
         if (!dialogs.selectedItem)
             return;
+        const id = dialogs.selectedItem.id;
         try {
-            await userServices.deleteUser(dialogs.selectedItem.id);
-            crud.setItems((items) => items.filter((user) => Number(user.id) !== Number(dialogs.selectedItem.id)));
+            const res = await userServices.deleteUser(id);
+            if (res?.action === "deactivated") {
+                crud.setItems((items) =>
+                    items.map((user) =>
+                        Number(user.id) === Number(id)
+                            ? { ...user, estado: "INACTIVO", status: "INACTIVO" }
+                            : user
+                    )
+                );
+                toast.warning(res.message || "No se puede eliminar, el usuario fue desactivado porque tiene registros asociados.");
+            } else {
+                crud.setItems((items) => items.filter((user) => Number(user.id) !== Number(id)));
+                toast.success(res?.message || "Usuario eliminado exitosamente");
+            }
             dialogs.closeDelete();
-            toast.success("Usuario eliminado exitosamente");
         } catch (error) { toast.error(error.message || "No se pudo eliminar el usuario"); }
     }, [crud, dialogs]);
-    const handleToggleStatus = useCallback(async (user) => {
+    const handleToggleStatus = useCallback(async (user, explicitEstado = null) => {
+        const previousEstado = user.estado ?? user.status ?? "ACTIVO";
         try {
-            const estado = await userServices.toggleUserStatus(user.id);
-            crud.setItems((items) => items.map((item) => item.id === user.id ? { ...item, estado } : item));
+            const estado = await userServices.toggleUserStatus(user.id, explicitEstado);
+            crud.setItems((items) => items.map((item) => Number(item.id) === Number(user.id) ? { ...item, estado, status: estado } : item));
+            if (previousEstado === "BLOQUEADO" && estado === "ACTIVO") {
+                toast.success("Usuario desbloqueado y activado exitosamente");
+            } else if (estado === "BLOQUEADO") {
+                toast.warning("Usuario bloqueado exitosamente");
+            } else {
+                toast.success(`Usuario marcado como ${estado}`);
+            }
         } catch (error) { toast.error(error.message || "No se pudo cambiar el estado"); }
     }, [crud]);
     const openCreate = useCallback(() => {
@@ -84,6 +105,7 @@ export function useUsersPage() {
             (Array.isArray(user.rolIds) && user.rolIds.length > 0 ? Number(user.rolIds[0]) : "") ??
             (Array.isArray(user.roles) && user.roles.length > 0 ? Number(user.roles[0].id) : "");
         setFormData({
+            tipo_documento: user.tipo_documento ?? "CC",
             cedula: user.cedula ?? "",
             firstName: user.nombre ?? user.firstName ?? "",
             lastName: user.apellido ?? user.lastName ?? "",
@@ -105,7 +127,7 @@ export function useUsersPage() {
     }, [search, sortable]);
     const handleExportCSV = useCallback(() => {
         userServices.exportCSV(search.filteredData);
-        toast.success("Datos exportados a CSV");
+        toast.success("Usuarios exportados a Excel");
     }, [search]);
     const stats = userServices.computeStats(crud.items, search.filteredData.length);
     return {
@@ -143,7 +165,10 @@ export function useRolesPage() {
     useEffect(() => {
         if (!isApiConfigured) return;
         let active = true;
-        Promise.all([userServices.getRoles(), refreshPermissionCatalog()]).then(([roles]) => { if (active) crud.setItems(roles); })
+        Promise.all([userServices.getRoles(), refreshPermissionCatalog()])
+            .then(([roles]) => {
+                if (active) crud.setItems([...roles]);
+            })
             .catch((error) => toast.error(error.message || "No se pudieron cargar los roles"));
         return () => { active = false; };
     }, [crud.setItems]);
@@ -206,9 +231,22 @@ export function useRolesPage() {
     }, [crud]);
     const handleDelete = useCallback(async () => {
         if (!dialogs.selectedItem) return;
+        const id = dialogs.selectedItem.id;
         try {
-            await userServices.deleteRole(dialogs.selectedItem.id);
-            crud.setItems((items) => items.filter((role) => role.id !== dialogs.selectedItem.id));
+            const res = await userServices.deleteRole(id);
+            if (res?.action === "deactivated") {
+                crud.setItems((items) =>
+                    items.map((role) =>
+                        Number(role.id) === Number(id)
+                            ? { ...role, activo: false }
+                            : role
+                    )
+                );
+                toast.warning(res.message || "No se puede eliminar, el rol fue desactivado porque tiene usuarios asociados.");
+            } else {
+                crud.setItems((items) => items.filter((role) => Number(role.id) !== Number(id)));
+                toast.success(res?.message || "Rol eliminado exitosamente");
+            }
             dialogs.closeDelete();
         } catch (error) { toast.error(error.message || "No se pudo eliminar el rol"); }
     }, [crud, dialogs]);
@@ -241,31 +279,22 @@ export function useRolesPage() {
     const handleExportCSV = useCallback(() => {
         const headers = ["ID", "Nombre", "Descripción", "Permisos", "Usuarios Asignados", "Activo", "Fecha Creación"];
         const rows = search.filteredData.map((r) => [
-            r.id,
-            r.nombre,
+            Number(r.id ?? 0),
+            r.nombre ?? "",
             r.descripcion ?? "",
             (r.permisosIds ?? r.permisos_ids ?? []).length,
-            r.usuarios_asignados ?? r.usersCount ?? 0,
-            (r.activo === true) ? "Sí" : "No",
+            Number(r.usuarios_asignados ?? r.usersCount ?? 0),
+            r.activo === true ? "Sí" : "No",
             r.creado_en ?? r.createdAt ?? "",
         ]);
-        const csv = [
-            headers.join(","),
-            ...rows.map((row) =>
-                row.map((v) => {
-                    const str = String(v ?? "");
-                    return str.includes(",") ? `"${str}"` : str;
-                }).join(",")
-            ),
-        ].join("\n");
-        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `roles-${new Date().toISOString().split("T")[0]}.csv`;
-        a.click();
-        window.URL.revokeObjectURL(url);
-        toast.success("Roles exportados a CSV");
+        exportStyledExcel({
+            filename: "roles",
+            sheetName: "Roles",
+            title: "Listado de Roles y Permisos",
+            headers,
+            rows,
+        });
+        toast.success("Roles exportados a Excel");
     }, [search]);
     const stats = userServices.roleStats(crud.items);
     return {

@@ -56,7 +56,7 @@ export function BookingsTable({ bookings, onDetail, onEdit, onDelete }) {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => onEdit(b)}>Editar</DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onDelete(b)} className="text-destructive">Eliminar</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onDelete(b)} className="text-destructive">Anular</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -68,31 +68,62 @@ export function BookingsTable({ bookings, onDetail, onEdit, onDelete }) {
 export function BookingDetailDialog({ open, onOpenChange, booking }) {
     if (!booking)
         return null;
-    return (<Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[620px]">
-        <DialogHeader>
-          <DialogTitle>Reserva #{booking.id}</DialogTitle>
-          <DialogDescription>Detalle completo de la reserva</DialogDescription>
-        </DialogHeader>
-        <div className="grid grid-cols-2 gap-4 py-4">
-          <div><Label className="text-xs text-muted-foreground">Código Reserva</Label><Input disabled value={booking.codigo_reserva ?? `#${booking.id}`}/></div>
-          <div><Label className="text-xs text-muted-foreground">Fecha Reserva</Label><Input disabled value={booking.fecha_reserva ?? booking.date ?? "N/A"}/></div>
-          <div><Label className="text-xs text-muted-foreground">Cliente</Label><Input disabled value={booking.customer}/></div>
-          <div><Label className="text-xs text-muted-foreground">Estado</Label><div className="pt-2"><StatusBadge status={booking.status} map={bookingStatusMap}/></div></div>
-          <div className="col-span-2"><Label className="text-xs text-muted-foreground">Salida Tour</Label><Input disabled value={booking.salida_label ?? `${booking.tour} · ${booking.date ?? ""} ${booking.time ?? ""}`.trim()}/></div>
-          <div><Label className="text-xs text-muted-foreground">Guía</Label><Input disabled value={booking.guide_nombre ?? booking.guide ?? "Asignación pendiente"}/></div>
-          <div><Label className="text-xs text-muted-foreground">Cupos / Pax</Label><Input disabled value={`${booking.people} personas (${booking.cantidad_adultos ?? "?"} adultos, ${booking.cantidad_ninos ?? "?"} niños)`}/></div>
-          <div><Label className="text-xs text-muted-foreground">Precio Unitario</Label><Input disabled value={`$${(booking.precio_unitario ?? 0).toLocaleString()}`}/></div>
-          <div><Label className="text-xs text-muted-foreground">Descuento</Label><Input disabled value={`$${(booking.descuento ?? 0).toLocaleString()}`}/></div>
-          <div><Label className="text-xs text-muted-foreground">Subtotal</Label><Input disabled value={`$${(booking.subtotal ?? booking.total ?? 0).toLocaleString()}`}/></div>
-          <div><Label className="text-xs text-muted-foreground">Total</Label><Input disabled value={`$${(booking.total ?? 0).toLocaleString()}`}/></div>
-          {booking.status === "CANCELADA" && booking.motivo_cancelacion && (<div className="col-span-2"><Label className="text-xs text-muted-foreground">Motivo de Cancelación</Label><p className="text-sm bg-destructive/10 text-destructive rounded p-3 border border-destructive/20">{booking.motivo_cancelacion}</p></div>)}
-        </div>
-        {booking.observaciones && (<div className="border-t pt-4 space-y-2">
-            <Label>Observaciones</Label>
-            <p className="text-sm text-muted-foreground bg-muted/40 rounded p-3">{booking.observaciones}</p>
-          </div>)}
-        <DialogFooter><Button onClick={() => onOpenChange(false)}>Cerrar</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>);
+    const participantes = Array.isArray(booking.participantes) ? booking.participantes : [];
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-[540px] max-h-[85vh] overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>Detalle de Reserva #{booking.id ?? booking.id_reserva}</DialogTitle>
+                    <DialogDescription>Información en texto de la reserva seleccionada</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-2.5 py-3 text-sm leading-relaxed">
+                    <p><span className="font-semibold">Código de reserva:</span> {booking.codigo_reserva || `#${booking.id ?? booking.id_reserva}`}</p>
+                    <p><span className="font-semibold">Fecha de reserva:</span> {booking.fecha_reserva || booking.date || "N/A"}</p>
+                    <p><span className="font-semibold">Cliente titular:</span> {booking.customer || booking.turista_nombre || "—"}</p>
+                    {booking.email && <p><span className="font-semibold">Correo del cliente:</span> {booking.email}</p>}
+                    {booking.phone && <p><span className="font-semibold">Teléfono del cliente:</span> {booking.phone}</p>}
+                    <p><span className="font-semibold">Estado:</span> {booking.status || booking.estado || "—"}</p>
+                    <p><span className="font-semibold">Tour / Salida:</span> {booking.salida_label || `${booking.tour || booking.salida_tour_nombre || "—"} · ${booking.date || booking.salida_fecha || ""} ${booking.time || booking.salida_hora || ""}`.trim()}</p>
+                    <p><span className="font-semibold">Guía:</span> {booking.guia_nombre || booking.guide_nombre || booking.guide || "Asignación pendiente"}</p>
+                    <p><span className="font-semibold">Personas (Cupos):</span> {booking.people ?? (Number(booking.cantidad_adultos ?? 0) + Number(booking.cantidad_ninos ?? 0))} personas ({booking.cantidad_adultos ?? 0} adultos, {booking.cantidad_ninos ?? 0} niños)</p>
+                    <p><span className="font-semibold">Precio unitario:</span> ${Number(booking.precio_unitario ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Subtotal:</span> ${Number(booking.subtotal ?? booking.total ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Descuento:</span> ${Number(booking.descuento ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Total:</span> ${Number(booking.total ?? 0).toLocaleString("es-CO")} COP</p>
+                    {(booking.status === "CANCELADA" || booking.estado === "CANCELADA") && (
+                        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 space-y-1">
+                            <p className="font-semibold text-destructive">Registro de anulación</p>
+                            {booking.fecha_cancelacion && (
+                                <p><span className="font-semibold">Fecha de anulación:</span> {booking.fecha_cancelacion}</p>
+                            )}
+                            {booking.anulada_por_nombre && (
+                                <p><span className="font-semibold">Anulada por:</span> {booking.anulada_por_nombre}</p>
+                            )}
+                            {booking.motivo_cancelacion && (
+                                <p><span className="font-semibold">Motivo:</span> {booking.motivo_cancelacion}</p>
+                            )}
+                        </div>
+                    )}
+                    {booking.observaciones && (
+                        <p><span className="font-semibold">Observaciones:</span> {booking.observaciones}</p>
+                    )}
+                    {participantes.length > 0 && (
+                        <div className="border-t pt-2.5 space-y-1">
+                            <p className="font-semibold">Participantes ({participantes.length}):</p>
+                            {participantes.map((p, idx) => (
+                                <p key={p.id_participante ?? idx}>
+                                    {idx + 1}. {[p.nombres, p.apellidos].filter(Boolean).join(" ") || "Participante"} — {p.tipo_documento ? `${p.tipo_documento}: ${p.numero_documento || "—"}` : p.numero_documento || "Sin doc"}{p.es_titular ? " (Titular)" : ""}
+                                </p>
+                            ))}
+                        </div>
+                    )}
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Cerrar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
 }

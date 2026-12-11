@@ -11,6 +11,7 @@ import {
 
 import { StatusBadge } from "@/features/admin/components/StatusBadge";
 import { EmptyState } from "@/features/admin/components/EmptyState";
+import { FloatingTruncatedText } from "@/shared/components/ui/floating-text";
 
 const activoMap = {
     true: { label: "Activa", variant: "default" },
@@ -26,6 +27,7 @@ export function TourTypesTableFull({
     onSort,
     getSortIcon,
     totalItems,
+    startIndex = 0,
 }) {
     const SortableHeader = ({ field, children }) => (
         <TableHead onClick={() => onSort(field)} className="cursor-pointer select-none">
@@ -40,7 +42,7 @@ export function TourTypesTableFull({
         <Table>
             <TableHeader>
                 <TableRow>
-                    <SortableHeader field="id_categoria">ID</SortableHeader>
+                    <TableHead>#</TableHead>
                     <SortableHeader field="nombre">Categoría</SortableHeader>
                     <SortableHeader field="activo">Estado</SortableHeader>
                     <TableHead>Acciones</TableHead>
@@ -53,18 +55,21 @@ export function TourTypesTableFull({
                         colSpan={4}
                     />
                 ) : (
-                    items.map((c) => (
+                    items.map((c, index) => (
                         <TableRow key={c.id_categoria ?? c.id}>
-                            <TableCell className="font-mono text-xs">
-                                #{c.id_categoria ?? c.id}
+                            <TableCell className="font-mono text-xs text-muted-foreground">
+                                #{startIndex + index + 1}
                             </TableCell>
-                            <TableCell>
-                                <div className="font-medium">
+                            <TableCell className="max-w-[340px]">
+                                <div className="font-medium truncate">
                                     {c.nombre ?? c.name}
                                 </div>
-                                <div className="text-xs text-muted-foreground line-clamp-1">
-                                    {c.descripcion ?? c.description ?? ""}
-                                </div>
+                                <FloatingTruncatedText
+                                    text={c.descripcion ?? c.description ?? ""}
+                                    title={`Descripción · ${c.nombre ?? c.name}`}
+                                    maxChars={55}
+                                    className="max-w-[320px]"
+                                />
                             </TableCell>
                             <TableCell>
                                 <StatusBadge
@@ -102,7 +107,7 @@ export function TourTypesTableFull({
                                             <Pencil className="h-4 w-4" />
                                         </Button>
                                     )}
-                                    {onDelete && (
+                                    {onDelete && c.puede_eliminar !== false && (
                                         <Button
                                             variant="ghost"
                                             size="sm"

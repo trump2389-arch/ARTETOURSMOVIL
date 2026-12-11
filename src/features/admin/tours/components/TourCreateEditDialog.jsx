@@ -30,12 +30,20 @@ import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Label } from "@/shared/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
-import { Check, ChevronsUpDown } from "lucide-react";
-import { mockCategoriasTour, emptyTourForm } from "../tourServices";
+import { FormStepIndicator } from "@/shared/components/ui/form-step-indicator";
+import { Check, ChevronsUpDown, ImagePlus, Trash2 } from "lucide-react";
+import { mockCategoriasTour, emptyTourForm, resolveTourAssetUrl } from "../tourServices";
 import { TourRoutePricingSection, emptyTourRoutePricing, calculateColombianTourPricing } from "./TourRoutePricingSection";
 import { tourSchema } from "../validations/tourValidation";
 import { ESTADO_TOUR_OPTIONS, DIFICULTAD_OPTIONS } from "@/shared/constants/dbEnums";
 import { toast } from "sonner";
+
+const TOUR_STEPS = [
+    "Información general",
+    "Ruta y paradas",
+    "Tarifas y precio (COP)",
+    "Descripción y políticas",
+];
 
 function parseChecklist(value) {
     return String(value ?? "")
@@ -95,6 +103,7 @@ export function TourCreateEditDialog({
     onSubmit,
     isEdit = false,
 }) {
+    const [currentStep, setCurrentStep] = useState(0);
     const [routePricing, setRoutePricing] = useState(() => {
         const defaults = emptyTourRoutePricing();
         const routeValues = Object.fromEntries(Object.keys(defaults).filter((key) => formData?.[key] !== undefined && formData?.[key] !== null).map((key) => [key, formData[key]]));
@@ -127,8 +136,52 @@ export function TourCreateEditDialog({
     });
     const incluyeValue = form.watch("incluye");
     const noIncluyeValue = form.watch("no_incluye");
+    const imagenUrlValue = form.watch("imagen_url");
     const selectedIncluyeOptions = [...new Set([...incluyeOptions, ...parseChecklist(incluyeValue)])];
     const selectedNoIncluyeOptions = [...new Set([...noIncluyeOptions, ...parseChecklist(noIncluyeValue)])];
+
+    const handleTourImageFileChange = (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+        if (!allowed.includes(file.type)) {
+            toast.error("Formato no permitido. Sube una imagen JPG, PNG o WEBP.");
+            event.target.value = "";
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            toast.error("La imagen supera el límite de 5 MB.");
+            event.target.value = "";
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (typeof reader.result !== "string") return;
+            const img = new Image();
+            img.onload = () => {
+                const maxWidth = 1200;
+                const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                const ctx = canvas.getContext("2d");
+                if (ctx) {
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const compressed = canvas.toDataURL("image/jpeg", 0.82);
+                    form.setValue("imagen_url", compressed, { shouldDirty: true, shouldValidate: true });
+                } else {
+                    form.setValue("imagen_url", reader.result, { shouldDirty: true, shouldValidate: true });
+                }
+            };
+            img.onerror = () => {
+                form.setValue("imagen_url", reader.result, { shouldDirty: true, shouldValidate: true });
+            };
+            img.src = reader.result;
+        };
+        reader.onerror = () => toast.error("No se pudo leer el archivo de imagen.");
+        reader.readAsDataURL(file);
+        event.target.value = "";
+    };
 
     useEffect(() => {
         if (open) {
@@ -157,8 +210,29 @@ export function TourCreateEditDialog({
                 modelo_precio: modeloPrecio,
                 precio_manual: routeValues.precio_manual ?? (formData?.precio_base ? Number(formData.precio_base) : null),
             });
+            setCurrentStep(0);
         }
     }, [open, formData, form]);
+
+    const nextStep = async (e) => {
+        e?.preventDefault?.();
+        e?.stopPropagation?.();
+        if (currentStep === 0) {
+            const valid = await form.trigger(["nombre", "imagen_url", "id_categoria", "capacidad_maxima", "dificultad", "edad_minima", "edad_maxima"]);
+            if (!valid) return;
+        } else if (currentStep === 1) {
+            const valid = await form.trigger(["punto_encuentro"]);
+            if (!valid) return;
+            if (routePricing.requiere_paradas && !routePricing.paradas?.length) {
+                toast.error("Agrega al menos una parada al recorrido o desactiva 'Incluir paradas intermedias'.");
+                return;
+            }
+        }
+        setCurrentStep((s) => Math.min(s + 1, TOUR_STEPS.length - 1));
+    };
+    const prevStep = () => setCurrentStep((s) => Math.max(s - 1, 0));
+    const isFirstStep = currentStep === 0;
+    const isLastStep = currentStep === TOUR_STEPS.length - 1;
 
     const handleInvalidSubmit = (errors) => {
         const firstError = Object.values(errors)?.[0];
@@ -285,303 +359,408 @@ export function TourCreateEditDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[1000px] max-h-[92vh] overflow-y-auto">
-                <DialogHeader>
-                    <DialogTitle>{isEdit ? "Editar Tour" : "Crear Nuevo Tour"}</DialogTitle>
-                    <DialogDescription>
-                        {isEdit ? "Actualiza la información del tour" : "Ingresa los datos del nuevo tour"}
-                    </DialogDescription>
-                </DialogHeader>
+            <DialogContent className="sm:max-w-[960px] max-h-[92vh] flex flex-col p-0 gap-0">
+                <div className="px-6 py-4 border-b">
+                    <DialogHeader className="text-left mb-4">
+                        <DialogTitle>{isEdit ? "Editar Tour" : "Crear Nuevo Tour"}</DialogTitle>
+                        <DialogDescription>
+                            {isEdit
+                                ? "Actualiza la información del tour paso a paso"
+                                : "Ingresa los datos del nuevo tour en 4 pasos"}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <FormStepIndicator steps={TOUR_STEPS} currentStep={currentStep} onStepClick={setCurrentStep} />
+                </div>
+
                 <Form {...form}>
-                    <form onSubmit={form.handleSubmit(handleValidSubmit, handleInvalidSubmit)} className="space-y-5 py-3">
-                        {/* PASO 1: DATOS BÁSICOS Y CAPACIDAD */}
-                        <div className="rounded-xl border bg-card p-5 shadow-sm space-y-4">
-                            <div className="border-b pb-3">
-                                <h3 className="text-base font-semibold text-foreground">1. Información General y Capacidad</h3>
-                                <p className="text-xs text-muted-foreground">
-                                    Define el nombre, categoría, cupo máximo, dificultad y rango de edad permitido
-                                </p>
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <FormField
-                                    control={form.control}
-                                    name="nombre"
-                                    render={({ field }) => (
-                                        <FormItem className="md:col-span-2">
-                                            <FormLabel>Nombre del Tour *</FormLabel>
-                                            <FormControl>
-                                                <Input {...field} placeholder="Ej: Tour Comuna 13, Ruta Simón Bolívar..." />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
+                    <form
+                        onSubmit={(e) => e.preventDefault()}
+                        className="flex flex-col flex-1 min-h-0"
+                    >
+                        <div key={currentStep} className="flex-1 overflow-y-auto px-6 py-5">
+                            {currentStep === 0 && (
+                                <div className="space-y-4">
+                                    <div>
+                                        <h3 className="text-base font-semibold text-foreground">Paso 1 · Información General y Capacidad</h3>
+                                        <p className="text-xs text-muted-foreground">
+                                            Define el nombre, categoría, cupo máximo, dificultad y rango de edad permitido
+                                        </p>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <FormField
+                                            control={form.control}
+                                            name="nombre"
+                                            render={({ field }) => (
+                                                <FormItem className="md:col-span-2">
+                                                    <FormLabel>Nombre del Tour *</FormLabel>
+                                                    <FormControl>
+                                                        <Input {...field} placeholder="Ej: Tour Comuna 13, Ruta Simón Bolívar..." />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="id_categoria"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Categoría *</FormLabel>
+                                                    <Select
+                                                        onValueChange={(v) => field.onChange(Number(v))}
+                                                        value={field.value != null ? String(field.value) : undefined}
+                                                    >
+                                                        <FormControl>
+                                                            <SelectTrigger>
+                                                                <SelectValue placeholder="Seleccionar categoría" />
+                                                            </SelectTrigger>
+                                                        </FormControl>
+                                                        <SelectContent>
+                                                            {categoriaOptions.map((opt) => (
+                                                                <SelectItem key={opt.value} value={opt.value}>
+                                                                    {opt.label}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                        <FormField
+                                            control={form.control}
+                                            name="capacidad_maxima"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Capacidad Máx. (Personas)</FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            type="number"
+                                                            min={1}
+                                                            value={field.value ?? ""}
+                                                            onChange={(e) =>
+                                                                field.onChange(
+                                                                    e.target.value === "" ? "" : Number(e.target.value)
+                                                                )
+                                                            }
+                                                            placeholder="12"
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="dificultad"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Dificultad *</FormLabel>
+                                                    <Select
+                                                        onValueChange={field.onChange}
+                                                        value={field.value}
+                                                    >
+                                                        <FormControl>
+                                                            <SelectTrigger>
+                                                                <SelectValue placeholder="Seleccionar dificultad" />
+                                                            </SelectTrigger>
+                                                        </FormControl>
+                                                        <SelectContent>
+                                                            {DIFICULTAD_OPTIONS.map((opt) => (
+                                                                <SelectItem key={opt.value} value={opt.value}>
+                                                                    {opt.label}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="edad_minima"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Edad Mínima (años)</FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            type="number"
+                                                            min={0}
+                                                            value={field.value ?? ""}
+                                                            onChange={(e) =>
+                                                                field.onChange(
+                                                                    e.target.value === "" ? "" : Number(e.target.value)
+                                                                )
+                                                            }
+                                                            placeholder="Ej: 8"
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="edad_maxima"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Edad Máxima (años)</FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            type="number"
+                                                            min={0}
+                                                            value={field.value ?? ""}
+                                                            onChange={(e) =>
+                                                                field.onChange(
+                                                                    e.target.value === "" ? "" : Number(e.target.value)
+                                                                )
+                                                            }
+                                                            placeholder="Ej: 80"
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                    <FormField
+                                        control={form.control}
+                                        name="imagen_url"
+                                        render={({ field }) => (
+                                            <FormItem className="rounded-lg border border-border bg-muted/20 p-4 space-y-3">
+                                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                    <div>
+                                                        <FormLabel className="text-sm font-semibold">Imagen del Tour</FormLabel>
+                                                        <p className="text-xs text-muted-foreground">
+                                                            Sube una foto desde tu equipo (JPG, PNG, WEBP · máx. 3 MB) o pega una URL de imagen.
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <label className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-3 py-1.5 text-xs font-medium cursor-pointer hover:bg-muted transition-colors">
+                                                            <ImagePlus className="h-3.5 w-3.5 text-primary" />
+                                                            <span>Subir imagen</span>
+                                                            <input
+                                                                type="file"
+                                                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                                                className="hidden"
+                                                                onChange={handleTourImageFileChange}
+                                                            />
+                                                        </label>
+                                                        {imagenUrlValue && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                className="h-8 px-2.5 text-xs text-destructive hover:text-destructive"
+                                                                onClick={() => form.setValue("imagen_url", "", { shouldDirty: true, shouldValidate: true })}
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                                                                Quitar
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="flex flex-col sm:flex-row gap-3 items-start">
+                                                    <div className="flex-1 w-full space-y-1.5">
+                                                        <FormControl>
+                                                            <Input
+                                                                value={
+                                                                    String(field.value ?? "").startsWith("data:image/") ||
+                                                                    String(field.value ?? "").startsWith("/public/tours/")
+                                                                        ? ""
+                                                                        : (field.value ?? "")
+                                                                }
+                                                                onChange={(e) => field.onChange(e.target.value)}
+                                                                placeholder={
+                                                                    String(field.value ?? "").startsWith("data:image/") ||
+                                                                    String(field.value ?? "").startsWith("/public/tours/")
+                                                                        ? "Imagen cargada en el servidor (puedes reemplazarla subiendo otra o pegando una URL)"
+                                                                        : "https://ejemplo.org/foto-del-tour.jpg"
+                                                                }
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage />
+                                                    </div>
+                                                    {imagenUrlValue && (
+                                                        <div className="h-24 w-40 shrink-0 rounded-md overflow-hidden border bg-muted">
+                                                            <img
+                                                                src={resolveTourAssetUrl(imagenUrlValue)}
+                                                                alt="Vista previa del tour"
+                                                                className="h-full w-full object-cover"
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            )}
+
+                            {(currentStep === 1 || currentStep === 2) && (
+                                <TourRoutePricingSection
+                                    form={form}
+                                    value={routePricing}
+                                    onChange={setRoutePricing}
+                                    active={open}
+                                    schemaAvailable={routeSchemaAvailable}
+                                    tourId={tourId}
+                                    stepSection={currentStep === 1 ? "route" : "costs"}
                                 />
-                                <FormField
-                                    control={form.control}
-                                    name="id_categoria"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Categoría *</FormLabel>
-                                            <Select
-                                                onValueChange={(v) => field.onChange(Number(v))}
-                                                value={field.value != null ? String(field.value) : undefined}
-                                            >
-                                                <FormControl>
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder="Seleccionar categoría" />
-                                                    </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent>
-                                                    {categoriaOptions.map((opt) => (
-                                                        <SelectItem key={opt.value} value={opt.value}>
-                                                            {opt.label}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                <FormField
-                                    control={form.control}
-                                    name="capacidad_maxima"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Capacidad Máx. (Personas)</FormLabel>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    min={1}
-                                                    value={field.value ?? ""}
-                                                    onChange={(e) =>
-                                                        field.onChange(
-                                                            e.target.value === "" ? "" : Number(e.target.value)
-                                                        )
-                                                    }
-                                                    placeholder="12"
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="dificultad"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Dificultad *</FormLabel>
-                                            <Select
-                                                onValueChange={field.onChange}
-                                                value={field.value}
-                                            >
-                                                <FormControl>
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder="Seleccionar dificultad" />
-                                                    </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent>
-                                                    {DIFICULTAD_OPTIONS.map((opt) => (
-                                                        <SelectItem key={opt.value} value={opt.value}>
-                                                            {opt.label}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="edad_minima"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Edad Mínima (años)</FormLabel>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    min={0}
-                                                    value={field.value ?? ""}
-                                                    onChange={(e) =>
-                                                        field.onChange(
-                                                            e.target.value === "" ? "" : Number(e.target.value)
-                                                        )
-                                                    }
-                                                    placeholder="Ej: 8"
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="edad_maxima"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Edad Máxima (años)</FormLabel>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    min={0}
-                                                    value={field.value ?? ""}
-                                                    onChange={(e) =>
-                                                        field.onChange(
-                                                            e.target.value === "" ? "" : Number(e.target.value)
-                                                        )
-                                                    }
-                                                    placeholder="Ej: 80"
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                            </div>
+                            )}
+
+                            {currentStep === 3 && (
+                                <div className="space-y-4">
+                                    <div>
+                                        <h3 className="text-base font-semibold text-foreground">Paso 4 · Descripción, Servicios Incluidos y Políticas</h3>
+                                        <p className="text-xs text-muted-foreground">
+                                            Detalla qué incluye la experiencia, recomendaciones para el turista y el estado de publicación
+                                        </p>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <FormField
+                                            control={form.control}
+                                            name="descripcion"
+                                            render={({ field }) => (
+                                                <FormItem className="md:col-span-2">
+                                                    <FormLabel>Descripción de la experiencia *</FormLabel>
+                                                    <FormControl>
+                                                        <Textarea
+                                                            {...field}
+                                                            placeholder="Describe qué vivirán los turistas durante el recorrido..."
+                                                            rows={3}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="incluye"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Qué Incluye</FormLabel>
+                                                    <MultiSelectChecklist
+                                                        label="Servicios incluidos"
+                                                        options={selectedIncluyeOptions}
+                                                        selected={parseChecklist(field.value)}
+                                                        onToggle={(option, checked) => toggleChecklistOption("incluye", "no_incluye", option, checked)}
+                                                    />
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="no_incluye"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Qué No Incluye</FormLabel>
+                                                    <MultiSelectChecklist
+                                                        label="Servicios no incluidos"
+                                                        options={selectedNoIncluyeOptions}
+                                                        selected={parseChecklist(field.value)}
+                                                        onToggle={(option, checked) => toggleChecklistOption("no_incluye", "incluye", option, checked)}
+                                                    />
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="recomendaciones"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Recomendaciones para el turista</FormLabel>
+                                                    <FormControl>
+                                                        <Textarea
+                                                            {...field}
+                                                            placeholder="Zapatos cómodos, gorra, bloqueador solar, agua..."
+                                                            rows={2}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="politica_cancelacion"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Política de Cancelación</FormLabel>
+                                                    <FormControl>
+                                                        <Textarea
+                                                            {...field}
+                                                            placeholder="Cancelación gratuita con 24h o 48h de antelación..."
+                                                            rows={2}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="estado"
+                                            render={({ field }) => (
+                                                <FormItem className="md:col-span-2">
+                                                    <FormLabel>Estado del Tour</FormLabel>
+                                                    <Select
+                                                        onValueChange={field.onChange}
+                                                        value={field.value}
+                                                    >
+                                                        <FormControl>
+                                                            <SelectTrigger>
+                                                                <SelectValue placeholder="Seleccionar estado" />
+                                                            </SelectTrigger>
+                                                        </FormControl>
+                                                        <SelectContent>
+                                                            {ESTADO_TOUR_OPTIONS.map((opt) => (
+                                                                <SelectItem key={opt.value} value={opt.value}>
+                                                                    {opt.label}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
-                        {/* PASOS 2 Y 3: RUTA Y COSTOS DE INGENIERÍA */}
-                        <TourRoutePricingSection
-                            form={form}
-                            value={routePricing}
-                            onChange={setRoutePricing}
-                            active={open}
-                            schemaAvailable={routeSchemaAvailable}
-                            tourId={tourId}
-                        />
-
-                        {/* PASO 4: DETALLES, SERVICIOS Y POLÍTICAS */}
-                        <div className="rounded-xl border bg-card p-5 shadow-sm space-y-4">
-                            <div className="border-b pb-3">
-                                <h3 className="text-base font-semibold text-foreground">4. Descripción, Servicios Incluidos y Políticas</h3>
-                                <p className="text-xs text-muted-foreground">
-                                    Detalla qué incluye la experiencia, recomendaciones para el turista y el estado de publicación
-                                </p>
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <FormField
-                                    control={form.control}
-                                    name="descripcion"
-                                    render={({ field }) => (
-                                        <FormItem className="md:col-span-2">
-                                            <FormLabel>Descripción de la experiencia *</FormLabel>
-                                            <FormControl>
-                                                <Textarea
-                                                    {...field}
-                                                    placeholder="Describe qué vivirán los turistas durante el recorrido..."
-                                                    rows={3}
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="incluye"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Qué Incluye</FormLabel>
-                                            <MultiSelectChecklist
-                                                label="Servicios incluidos"
-                                                options={selectedIncluyeOptions}
-                                                selected={parseChecklist(field.value)}
-                                                onToggle={(option, checked) => toggleChecklistOption("incluye", "no_incluye", option, checked)}
-                                            />
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="no_incluye"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Qué No Incluye</FormLabel>
-                                            <MultiSelectChecklist
-                                                label="Servicios no incluidos"
-                                                options={selectedNoIncluyeOptions}
-                                                selected={parseChecklist(field.value)}
-                                                onToggle={(option, checked) => toggleChecklistOption("no_incluye", "incluye", option, checked)}
-                                            />
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="recomendaciones"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Recomendaciones para el turista</FormLabel>
-                                            <FormControl>
-                                                <Textarea
-                                                    {...field}
-                                                    placeholder="Zapatos cómodos, gorra, bloqueador solar, agua..."
-                                                    rows={2}
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="politica_cancelacion"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Política de Cancelación</FormLabel>
-                                            <FormControl>
-                                                <Textarea
-                                                    {...field}
-                                                    placeholder="Cancelación gratuita con 24h o 48h de antelación..."
-                                                    rows={2}
-                                                />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="estado"
-                                    render={({ field }) => (
-                                        <FormItem className="md:col-span-2">
-                                            <FormLabel>Estado del Tour</FormLabel>
-                                            <Select
-                                                onValueChange={field.onChange}
-                                                value={field.value}
-                                            >
-                                                <FormControl>
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder="Seleccionar estado" />
-                                                    </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent>
-                                                    {ESTADO_TOUR_OPTIONS.map((opt) => (
-                                                        <SelectItem key={opt.value} value={opt.value}>
-                                                            {opt.label}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                            </div>
-                        </div>
-                        <DialogFooter>
+                        <DialogFooter className="px-6 py-4 border-t bg-background justify-between">
                             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                                 Cancelar
                             </Button>
-                            <Button type="submit" disabled={routeSchemaAvailable === false}>
-                                {isEdit ? "Guardar Cambios" : "Crear Tour"}
-                            </Button>
+                            <div className="flex items-center gap-2">
+                                {!isFirstStep && (
+                                    <Button type="button" variant="outline" onClick={prevStep}>
+                                        Anterior
+                                    </Button>
+                                )}
+                                {!isLastStep ? (
+                                    <Button key="btn-next-tour" type="button" onClick={nextStep}>
+                                        Siguiente
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        key="btn-submit-tour"
+                                        type="button"
+                                        disabled={routeSchemaAvailable === false}
+                                        onClick={() => form.handleSubmit(handleValidSubmit, handleInvalidSubmit)()}
+                                    >
+                                        {isEdit ? "Guardar Cambios" : "Crear Tour"}
+                                    </Button>
+                                )}
+                            </div>
                         </DialogFooter>
                     </form>
                 </Form>

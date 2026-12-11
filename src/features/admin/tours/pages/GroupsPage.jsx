@@ -1,10 +1,12 @@
+import { useState } from "react";
 import { DashboardLayout } from "@/features/admin/layout/components/AdminLayout";
 import { PageHeader } from "@/features/admin/components/PageHeader";
 import { Button } from "@/shared/components/ui/button";
-import { Plus } from "lucide-react";
+import { Plus, Calendar as CalendarIcon, List } from "lucide-react";
 import { Card, CardContent } from "@/shared/components/ui/card";
 import { SearchToolbar } from "@/features/admin/components/SearchToolbar";
 import { TablePagination } from "@/features/admin/components/TablePagination";
+import { DeparturesCalendarView } from "@/shared/components/DeparturesCalendarView";
 import { SALIDA_STATUS_OPTIONS } from "../tourServices";
 import { useGroupsPage } from "../hooks/useToursPage";
 import { GroupsStats } from "../components/GroupsStats";
@@ -16,6 +18,7 @@ import { GroupDetailDialog } from "../components/GroupsGrid";
 
 export function GroupsPage() {
     const state = useGroupsPage();
+    const [viewMode, setViewMode] = useState("list");
     return (
         <DashboardLayout>
             <div className="space-y-6">
@@ -23,10 +26,34 @@ export function GroupsPage() {
                     title="Salidas de Tours"
                     subtitle="Organiza salidas, asigna guías y gestiona cupos"
                     action={
-                        <Button onClick={state.openCreate}>
-                            <Plus className="mr-2 h-4 w-4" />
-                            Crear Salida
-                        </Button>
+                        <div className="flex items-center gap-2">
+                            <div className="inline-flex rounded-lg border bg-muted/30 p-0.5">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={viewMode === "list" ? "default" : "ghost"}
+                                    className="h-8 px-2.5 text-xs gap-1"
+                                    onClick={() => setViewMode("list")}
+                                >
+                                    <List className="h-3.5 w-3.5" />
+                                    Lista
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={viewMode === "calendar" ? "default" : "ghost"}
+                                    className="h-8 px-2.5 text-xs gap-1"
+                                    onClick={() => setViewMode("calendar")}
+                                >
+                                    <CalendarIcon className="h-3.5 w-3.5" />
+                                    Calendario
+                                </Button>
+                            </div>
+                            <Button onClick={state.openCreate}>
+                                <Plus className="mr-2 h-4 w-4" />
+                                Crear Salida
+                            </Button>
+                        </div>
                     }
                 />
 
@@ -65,24 +92,36 @@ export function GroupsPage() {
 
                 <Card>
                     <CardContent className="pt-6">
-                        <GroupsTableFull
-                            items={state.items}
-                            onDetail={state.dialogs.openDetail}
-                            onEdit={state.openEdit}
-                            onDelete={state.dialogs.openDelete}
-                            onToggleStatus={state.handleToggleStatus}
-                            sortField={state.sortable.sortField}
-                            onSort={state.sortable.handleSort}
-                            getSortIcon={state.sortable.getSortIcon}
-                            totalItems={state.pagination.totalItems}
-                        />
-                        <TablePagination
-                            currentPage={state.pagination.currentPage}
-                            totalPages={state.pagination.totalPages}
-                            totalItems={state.pagination.totalItems}
-                            onPageChange={state.pagination.goToPage}
-                            itemsLabel="salidas"
-                        />
+                        {viewMode === "calendar" ? (
+                            <DeparturesCalendarView
+                                departures={state.search.filteredData}
+                                onSelectDeparture={state.dialogs.openDetail}
+                            />
+                        ) : (
+                            <>
+                                <GroupsTableFull
+                                    items={state.items}
+                                    onDetail={state.dialogs.openDetail}
+                                    onEdit={state.openEdit}
+                                    onDelete={state.dialogs.openDelete}
+                                    onToggleStatus={state.handleToggleStatus}
+                                    sortField={state.sortable.sortField}
+                                    onSort={state.sortable.handleSort}
+                                    getSortIcon={state.sortable.getSortIcon}
+                                    totalItems={state.pagination.totalItems}
+                                    startIndex={state.pagination.startIndex}
+                                />
+                                <TablePagination
+                                    currentPage={state.pagination.currentPage}
+                                    totalPages={state.pagination.totalPages}
+                                    totalItems={state.pagination.totalItems}
+                                    itemsPerPage={state.pagination.itemsPerPage}
+                                    onPageChange={state.pagination.goToPage}
+                                    onItemsPerPageChange={state.pagination.setItemsPerPage}
+                                    itemsLabel="salidas"
+                                />
+                            </>
+                        )}
                     </CardContent>
                 </Card>
             </div>

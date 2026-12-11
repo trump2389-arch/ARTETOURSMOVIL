@@ -55,6 +55,7 @@ const GUIDE_TEXT_FIELDS = [
     "firstName",
     "lastName",
     "correo",
+    "password",
     "telefono",
     "numero_documento",
     "fecha_nacimiento",
@@ -185,7 +186,7 @@ export function GuideCreateEditDialog({
     }, [open, isEdit, reset, setFormData]);
 
     const STEP_REQUIRED_FIELDS = [
-        ["tipo_documento", "numero_documento", "firstName", "lastName", "correo", "telefono", "fecha_nacimiento", "genero"],
+        ["tipo_documento", "numero_documento", "firstName", "lastName", "correo", "password", "telefono", "fecha_nacimiento", "genero"],
         [],
         [],
         [],
@@ -193,6 +194,16 @@ export function GuideCreateEditDialog({
     const nextStep = async (e) => {
         e?.preventDefault?.();
         e?.stopPropagation?.();
+        if (currentStep === 0 && !isEdit) {
+            const passVal = String(form.getValues("password") ?? "").trim();
+            if (passVal.length < 8) {
+                form.setError("password", {
+                    type: "manual",
+                    message: "Ingresa una contraseña de al menos 8 caracteres para que el guía pueda iniciar sesión.",
+                });
+                return;
+            }
+        }
         const valid = await form.trigger(STEP_REQUIRED_FIELDS[currentStep]);
         if (valid) setCurrentStep((step) => Math.min(step + 1, GUIDE_STEPS.length - 1));
     };
@@ -299,6 +310,31 @@ export function GuideCreateEditDialog({
                                     onChange={(next) => {
                                         field.onChange(next);
                                         onSyncChange("telefono", next);
+                                    }}
+                                />
+                            </FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )}
+                />
+                <FormField
+                    control={form.control}
+                    name="password"
+                    render={({ field }) => (
+                        <FormItem className="col-span-2">
+                            <FormLabel>
+                                {isEdit ? "Nueva Contraseña de Acceso (opcional)" : "Contraseña de Acceso del Guía *"}
+                            </FormLabel>
+                            <FormControl>
+                                <Input
+                                    type="password"
+                                    autoComplete="new-password"
+                                    {...field}
+                                    value={field.value ?? ""}
+                                    placeholder={isEdit ? "Dejar en blanco para mantener la contraseña actual..." : "Mínimo 8 caracteres para que el guía inicie sesión..."}
+                                    onChange={(e) => {
+                                        field.onChange(e);
+                                        onSyncChange("password", e.target.value);
                                     }}
                                 />
                             </FormControl>

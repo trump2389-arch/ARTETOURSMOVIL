@@ -1,4 +1,5 @@
 import { TrendingUp, Calendar, DollarSign, UserCheck } from "lucide-react";
+import { exportStyledExcel } from "@/shared/lib/exportExcel";
 import { toast } from "sonner";
 import { api, isApiConfigured } from "@/shared/lib/api";
 export const MONTHLY_DATA = [
@@ -81,29 +82,21 @@ export async function fetchReportData(dateStart, dateEnd) {
         kpis,
     };
 }
-export function exportReportsCSV(data, filename = "reporte", headers) {
-    let csvContent = "";
-    if (headers && headers.length > 0) {
-        csvContent = headers.join(",") + "\n";
-    }
-    if (data && data.length > 0) {
-        const rows = data.map((row) => {
-            return Object.values(row).map((v) => {
-                const str = String(v ?? "");
-                return str.includes(",") ? `"${str}"` : str;
-            }).join(",");
-        });
-        csvContent += rows.join("\n");
-    }
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${filename}-${new Date().toISOString().split("T")[0]}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
+export function exportReportsCSV(data, filename = "reporte", headers, title = "Reporte de Análisis") {
+    const rows = Array.isArray(data) ? data.map((row) => Object.values(row)) : [];
+    const safeHeaders =
+        headers && headers.length > 0
+            ? headers
+            : data && data.length > 0
+              ? Object.keys(data[0])
+              : ["Dato"];
+    exportStyledExcel({
+        filename,
+        sheetName: "Reporte",
+        title,
+        headers: safeHeaders,
+        rows,
+    });
 }
 export function exportPDF(reportType) {
     toast.success(`Generando PDF de ${reportType}...`);
@@ -158,8 +151,8 @@ export const reportServices = {
                 data = MONTHLY_DATA;
                 headers = ["Mes", "Ventas", "Reservas"];
         }
-        exportReportsCSV(data, filename, headers);
-        toast.success(`Reporte de ${reportType} exportado a CSV`);
+        exportReportsCSV(data, filename, headers, `Reporte de ${reportType}`);
+        toast.success(`Reporte de ${reportType} exportado a Excel`);
         return data;
     },
 };

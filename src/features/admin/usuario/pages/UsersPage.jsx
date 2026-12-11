@@ -30,8 +30,8 @@ export function UsersPage() {
 
         <Card>
           <CardContent className="pt-6">
-            <UsersTable items={state.items} onDetail={state.dialogs.openDetail} onEdit={state.openEdit} onDelete={state.dialogs.openDelete} onToggleStatus={state.handleToggleStatus} sortField={state.sortable.sortField} onSort={state.sortable.handleSort} getSortIcon={state.sortable.getSortIcon} totalItems={state.pagination.totalItems}/>
-            <TablePagination currentPage={state.pagination.currentPage} totalPages={state.pagination.totalPages} totalItems={state.pagination.totalItems} onPageChange={state.pagination.goToPage} itemsLabel="usuarios"/>
+            <UsersTable items={state.items} onDetail={state.dialogs.openDetail} onEdit={state.openEdit} onDelete={state.dialogs.openDelete} onToggleStatus={state.handleToggleStatus} sortField={state.sortable.sortField} onSort={state.sortable.handleSort} getSortIcon={state.sortable.getSortIcon} totalItems={state.pagination.totalItems} startIndex={state.pagination.startIndex}/>
+            <TablePagination currentPage={state.pagination.currentPage} totalPages={state.pagination.totalPages} totalItems={state.pagination.totalItems} itemsPerPage={state.pagination.itemsPerPage} onPageChange={state.pagination.goToPage} onItemsPerPageChange={state.pagination.setItemsPerPage} itemsLabel="usuarios"/>
           </CardContent>
         </Card>
       </div>

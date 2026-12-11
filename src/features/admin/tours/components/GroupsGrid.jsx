@@ -139,78 +139,35 @@ export function GroupDetailDialog({ open, onOpenChange, group }) {
     const pct = max > 0 ? Math.round(((max - disp) / max) * 100) : 0;
     const id_tour = s.id_tour ?? s.tourId ?? s.tour;
     const id_guia = s.id_guia ?? s.guideId ?? s.guide;
+    const nombreTour = s.tour_nombre || tourName(id_tour);
+    const nombreGuia = s.guia_nombre || guideName(id_guia);
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[640px] max-h-[85vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[520px] max-h-[85vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>
-                        Salida #{s.id_salida ?? s.id} — {tourName(id_tour)}
+                        Detalle de Salida #{s.id_salida ?? s.id}
                     </DialogTitle>
-                    <DialogDescription>Detalle de la salida de tour</DialogDescription>
+                    <DialogDescription>Información en texto de la salida de tour</DialogDescription>
                 </DialogHeader>
 
-                <div className="grid grid-cols-2 gap-4 py-4">
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Tour</Label>
-                        <Input disabled value={tourName(id_tour)} />
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Estado</Label>
-                        <div className="pt-2">
-                            <StatusBadge
-                                status={s.estado ?? s.status}
-                                map={salidaStatusMap}
-                            />
-                        </div>
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Fecha</Label>
-                        <Input disabled value={s.fecha_salida ?? s.date ?? ""} />
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Hora salida</Label>
-                        <Input disabled value={s.hora_salida ?? s.startTime ?? ""} />
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">
-                            Hora finalización
-                        </Label>
-                        <Input disabled value={s.hora_finalizacion ?? ""} />
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Guía asignado</Label>
-                        <Input disabled value={guideName(id_guia)} />
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Cupos</Label>
-                        <Input disabled value={`${disp}/${max} (${pct}%)`} />
-                    </div>
-                    <div>
-                        <Label className="text-xs text-muted-foreground">Cupos disponibles</Label>
-                        <Input disabled value={String(disp)} />
-                    </div>
-                    <div className="col-span-2">
-                        <Label className="text-xs text-muted-foreground">
-                            Punto de encuentro (desde Tour)
-                        </Label>
-                        <Input disabled value={tourMeetingPoint(id_tour)} />
-                    </div>
+                <div className="space-y-2.5 py-3 text-sm leading-relaxed">
+                    <p><span className="font-semibold">Tour:</span> {nombreTour}</p>
+                    <p><span className="font-semibold">Estado:</span> {s.estado ?? s.status ?? "—"}</p>
+                    <p><span className="font-semibold">Fecha de salida:</span> {String(s.fecha_salida ?? s.date ?? "—").slice(0, 10)}</p>
+                    <p><span className="font-semibold">Hora de salida:</span> {s.hora_salida ?? s.startTime ?? "—"}</p>
+                    <p><span className="font-semibold">Hora de finalización:</span> {s.hora_finalizacion || "—"}</p>
+                    <p><span className="font-semibold">Guía asignado:</span> {nombreGuia}</p>
+                    <p><span className="font-semibold">Cupos totales / disponibles:</span> {disp} disponibles de {max} ({pct}% ocupación)</p>
+                    <p><span className="font-semibold">Punto de encuentro:</span> {tourMeetingPoint(id_tour)}</p>
+                    <p><span className="font-semibold">Observaciones:</span> {s.observaciones ?? s.notes ?? "Sin observaciones."}</p>
                 </div>
 
-                {s.observaciones ?? s.notes ? (
-                    <div className="border-t pt-4 space-y-2">
-                        <Label>Observaciones</Label>
-                        <Textarea
-                            disabled
-                            value={s.observaciones ?? s.notes ?? ""}
-                            className="resize-none"
-                            rows={4}
-                        />
-                    </div>
-                ) : null}
-
                 <DialogFooter>
-                    <Button onClick={() => onOpenChange(false)}>Cerrar</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Cerrar
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

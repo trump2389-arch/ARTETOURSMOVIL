@@ -62,47 +62,48 @@ export function SalesTable({ sales, onDetail }) {
 export function SaleDetailDialog({ open, onOpenChange, sale }) {
     if (!sale)
         return null;
-    return (<Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[640px] max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Venta {sale.invoice}</DialogTitle>
-          <DialogDescription>Detalle completo de la venta</DialogDescription>
-        </DialogHeader>
-        <div className="grid grid-cols-2 gap-4 py-4">
-          <div><Label className="text-xs text-muted-foreground">Cliente</Label><Input disabled value={sale.client}/></div>
-          <div><Label className="text-xs text-muted-foreground">Tour</Label><Input disabled value={sale.tour}/></div>
-          <div><Label className="text-xs text-muted-foreground">Fecha</Label><Input disabled value={sale.date}/></div>
-          <div><Label className="text-xs text-muted-foreground">Estado</Label><div className="pt-2"><StatusBadge status={sale.status} map={paymentStatusMap}/></div></div>
-          <div><Label className="text-xs text-muted-foreground">Método pago</Label><Input disabled value={sale.paymentMethod}/></div>
-          <div><Label className="text-xs text-muted-foreground">Comisión</Label><Input disabled value={`$${sale.commission.toLocaleString()}`}/></div>
-        </div>
-        <div className="border-t pt-4 space-y-2">
-          <Label>Desglose financiero</Label>
-          <div className="rounded-lg border divide-y">
-            <div className="flex justify-between p-3 text-sm"><span className="text-muted-foreground">Precio del Tour / Subtotal</span><span>${Number(sale.subtotal ?? 0).toLocaleString("es-CO")}</span></div>
-            <div className="flex justify-between p-3 text-sm"><span className="text-muted-foreground">Descuento</span><span className="text-success">-${Number(sale.discount ?? 0).toLocaleString("es-CO")}</span></div>
-            <div className="flex justify-between p-3 text-sm"><span className="text-muted-foreground">Impuestos aplicables</span><span>${Number(sale.impuestos ?? 0).toLocaleString("es-CO")}</span></div>
-            <div className="flex justify-between p-3 font-semibold bg-muted/30"><span>Total Venta</span><span>${Number(sale.total ?? 0).toLocaleString("es-CO")}</span></div>
-            <div className="flex justify-between p-3 text-sm text-emerald-700 font-medium"><span>Total Abonado</span><span>${Number(sale.paidAmount ?? 0).toLocaleString("es-CO")}</span></div>
-            <div className="flex justify-between p-3 text-sm text-amber-700 font-semibold"><span>Saldo Pendiente</span><span>${Number(sale.pendingAmount ?? 0).toLocaleString("es-CO")}</span></div>
-          </div>
-        </div>
-        <div className="border-t pt-4 space-y-2">
-          <Label>Historial de pagos ({sale.payments.length})</Label>
-          <div className="space-y-2">
-            {sale.payments.map((p) => (<div key={p.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/40">
-                <div>
-                  <div className="text-sm font-medium">{p.date} · {p.method}</div>
-                  <div className="text-xs text-muted-foreground">{p.reference ?? "Sin referencia"}</div>
+    const estadoTexto = paymentStatusMap[sale.status]?.label ?? sale.estado ?? sale.status ?? "—";
+    const payments = Array.isArray(sale.payments) ? sale.payments : [];
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-[540px] max-h-[85vh] overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>Detalle de Venta {sale.invoice}</DialogTitle>
+                    <DialogDescription>Información en texto de la venta seleccionada</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-2.5 py-3 text-sm leading-relaxed">
+                    <p><span className="font-semibold">Factura / Número de venta:</span> {sale.invoice || "—"}</p>
+                    <p><span className="font-semibold">Cliente:</span> {sale.client || "—"}</p>
+                    <p><span className="font-semibold">Tour:</span> {sale.tour || "—"}</p>
+                    <p><span className="font-semibold">Fecha de venta:</span> {sale.date || "—"}</p>
+                    <p><span className="font-semibold">Estado:</span> {estadoTexto}</p>
+                    <p><span className="font-semibold">Método de pago:</span> {sale.paymentMethod || "—"}</p>
+                    <p><span className="font-semibold">Precio del Tour / Subtotal:</span> ${Number(sale.subtotal ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Descuento:</span> -${Number(sale.discount ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Impuestos aplicables:</span> ${Number(sale.impuestos ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Total Venta:</span> ${Number(sale.total ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Total Abonado:</span> ${Number(sale.paidAmount ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Saldo Pendiente:</span> ${Number(sale.pendingAmount ?? 0).toLocaleString("es-CO")} COP</p>
+
+                    <div className="border-t pt-2.5 space-y-1">
+                        <p className="font-semibold">Historial de abonos ({payments.length}):</p>
+                        {payments.length === 0 ? (
+                            <p className="text-muted-foreground">Sin abonos registrados.</p>
+                        ) : (
+                            payments.map((p, idx) => (
+                                <p key={p.id ?? idx}>
+                                    • {p.date} · {p.method} · ${Number(p.amount ?? 0).toLocaleString("es-CO")} COP ({paymentStatusMap[p.status]?.label ?? p.status}) — Ref: {p.reference || "Sin referencia"}
+                                </p>
+                            ))
+                        )}
+                    </div>
                 </div>
-                <div className="text-right">
-                  <StatusBadge status={p.status} map={paymentStatusMap}/>
-                  <div className="text-sm font-semibold mt-1">${p.amount.toLocaleString()}</div>
-                </div>
-              </div>))}
-          </div>
-        </div>
-        <DialogFooter><Button onClick={() => onOpenChange(false)}>Cerrar</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>);
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Cerrar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
 }

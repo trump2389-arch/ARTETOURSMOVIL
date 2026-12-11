@@ -1,7 +1,7 @@
 import { cn } from "./utils";
 import { CheckIcon } from "lucide-react";
 
-export function FormStepIndicator({ steps, currentStep = 0, className }) {
+export function FormStepIndicator({ steps, currentStep = 0, onStepClick, className }) {
     const total = Array.isArray(steps) ? steps.length : Number(steps) || 0;
     const labels = Array.isArray(steps) ? steps : Array.from({ length: total }, (_, i) => `Paso ${i + 1}`);
     return (
@@ -11,8 +11,16 @@ export function FormStepIndicator({ steps, currentStep = 0, className }) {
                 {labels.map((label, idx) => {
                     const isDone = idx < currentStep;
                     const isActive = idx === currentStep;
+                    const isClickable = typeof onStepClick === "function" && idx <= currentStep;
                     return (
-                        <div key={idx} className="flex flex-col items-center gap-2 flex-1 z-10">
+                        <div
+                            key={idx}
+                            onClick={isClickable ? () => onStepClick(idx) : undefined}
+                            className={cn(
+                                "flex flex-col items-center gap-2 flex-1 z-10",
+                                isClickable && "cursor-pointer"
+                            )}
+                        >
                             <div
                                 className={cn(
                                     "w-10 h-10 rounded-full flex items-center justify-center border-2 text-sm font-semibold transition-colors shrink-0",
@@ -25,8 +33,8 @@ export function FormStepIndicator({ steps, currentStep = 0, className }) {
                             </div>
                             <div
                                 className={cn(
-                                    "text-xs font-medium text-center max-w-[120px]",
-                                    isActive && "text-primary",
+                                    "text-xs font-medium text-center max-w-[140px]",
+                                    isActive && "text-primary font-semibold",
                                     isDone && "text-foreground",
                                     !isDone && !isActive && "text-muted-foreground"
                                 )}

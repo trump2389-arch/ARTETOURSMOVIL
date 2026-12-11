@@ -14,10 +14,26 @@ import {
 import { Input } from "@/shared/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { Download, Filter } from "lucide-react";
+import { Download, Filter, RotateCcw, TrendingUp, MapPin, Award } from "lucide-react";
 import { StatsGrid } from "@/features/admin/components/StatCard";
 import { MONTHLY_DATA, TOURS_PERFORMANCE, GUIDES_PERFORMANCE, REPORT_TYPES } from "../reportServices";
 import { reportFiltersSchema } from "@/features/admin/configuracion/validations/settingsValidation";
+
+const formatCompactCurrency = (value) => {
+    const num = Number(value ?? 0);
+    if (Math.abs(num) >= 1_000_000) return `$${(num / 1_000_000).toFixed(1)}M`;
+    if (Math.abs(num) >= 1_000) return `$${Math.round(num / 1_000)}k`;
+    return `$${num.toLocaleString("es-CO")}`;
+};
+
+const tooltipStyle = {
+    backgroundColor: "hsl(var(--card))",
+    borderColor: "hsl(var(--border))",
+    borderRadius: "0.75rem",
+    boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.12)",
+    color: "hsl(var(--foreground))",
+    fontSize: "0.8125rem",
+};
 
 export function ReportsFilters({
     reportType,
@@ -28,6 +44,8 @@ export function ReportsFilters({
     onDateEndChange,
     onGenerate,
     onExport,
+    hasActiveFilters = false,
+    onClearFilters,
 }) {
     const form = useForm({
         resolver: zodResolver(reportFiltersSchema),
@@ -72,17 +90,43 @@ export function ReportsFilters({
     };
 
     return (
-        <Card>
-            <CardContent className="pt-6">
+        <Card className="border-border/80 shadow-sm">
+            <CardHeader className="pb-3 border-b bg-muted/20">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <CardTitle className="text-base font-semibold tracking-tight">
+                            Parámetros del Reporte
+                        </CardTitle>
+                        <CardDescription className="text-xs mt-0.5">
+                            Selecciona el tipo de análisis y el rango de fechas para actualizar o exportar los datos
+                        </CardDescription>
+                    </div>
+                    {hasActiveFilters && typeof onClearFilters === "function" && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={onClearFilters}
+                            className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1.5"
+                        >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Restablecer filtros
+                        </Button>
+                    )}
+                </div>
+            </CardHeader>
+            <CardContent className="pt-5">
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(handleInternalGenerate)}>
-                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
                             <FormField
                                 control={form.control}
                                 name="reportType"
                                 render={({ field }) => (
                                     <FormItem>
-                                        <FormLabel>Tipo de reporte</FormLabel>
+                                        <FormLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                            Tipo de reporte
+                                        </FormLabel>
                                         <Select
                                             onValueChange={(v) => {
                                                 field.onChange(v);
@@ -113,7 +157,9 @@ export function ReportsFilters({
                                 name="startDate"
                                 render={({ field }) => (
                                     <FormItem>
-                                        <FormLabel>Desde</FormLabel>
+                                        <FormLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                            Desde
+                                        </FormLabel>
                                         <FormControl>
                                             <Input
                                                 type="date"
@@ -133,7 +179,9 @@ export function ReportsFilters({
                                 name="endDate"
                                 render={({ field }) => (
                                     <FormItem>
-                                        <FormLabel>Hasta</FormLabel>
+                                        <FormLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                            Hasta
+                                        </FormLabel>
                                         <FormControl>
                                             <Input
                                                 type="date"
@@ -148,13 +196,13 @@ export function ReportsFilters({
                                     </FormItem>
                                 )}
                             />
-                            <Button type="submit">
+                            <Button type="submit" className="w-full">
                                 <Filter className="h-4 w-4 mr-2" />
                                 Generar
                             </Button>
-                            <Button variant="outline" type="button" onClick={onExport}>
+                            <Button variant="outline" type="button" onClick={onExport} className="w-full">
                                 <Download className="h-4 w-4 mr-2" />
-                                Exportar
+                                Exportar Excel
                             </Button>
                         </div>
                     </form>
@@ -165,65 +213,180 @@ export function ReportsFilters({
 }
 
 export function MonthlyChart({ data = MONTHLY_DATA }) {
-    return (<Card className="lg:col-span-2">
-      <CardHeader>
-        <CardTitle>Ingresos vs Reservas (Mensual)</CardTitle>
-        <CardDescription>Tendencia últimos 6 meses</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <LineChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" className="stroke-border"/>
-            <XAxis dataKey="month" className="text-xs"/>
-            <YAxis className="text-xs"/>
-            <Tooltip />
-            <Legend />
-            <Line type="monotone" dataKey="ventas" stroke="#2563eb" strokeWidth={2} dot={{ r: 4 }}/>
-            <Line type="monotone" dataKey="reservas" stroke="#06b6d4" strokeWidth={2} dot={{ r: 4 }}/>
-          </LineChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>);
+    return (
+        <Card className="border-border/80 shadow-sm overflow-hidden">
+            <CardHeader className="pb-3 border-b bg-muted/20">
+                <div className="flex items-center gap-2.5">
+                    <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <TrendingUp className="h-4 w-4" />
+                    </div>
+                    <div>
+                        <CardTitle className="text-base font-semibold tracking-tight">
+                            Ingresos vs Reservas (Mensual)
+                        </CardTitle>
+                        <CardDescription className="text-xs">
+                            Evolución mensual de ventas y volumen de reservas
+                        </CardDescription>
+                    </div>
+                </div>
+            </CardHeader>
+            <CardContent className="pt-5">
+                <ResponsiveContainer width="100%" height={300}>
+                    <LineChart data={data} margin={{ top: 8, right: 20, left: 8, bottom: 4 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                        <XAxis
+                            dataKey="month"
+                            tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={{ stroke: "hsl(var(--border))" }}
+                            tickLine={false}
+                        />
+                        <YAxis
+                            yAxisId="left"
+                            tickFormatter={formatCompactCurrency}
+                            tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={false}
+                            tickLine={false}
+                            width={68}
+                        />
+                        <YAxis
+                            yAxisId="right"
+                            orientation="right"
+                            tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={false}
+                            tickLine={false}
+                            width={40}
+                        />
+                        <Tooltip
+                            contentStyle={tooltipStyle}
+                            formatter={(value, name) =>
+                                name === "Ventas"
+                                    ? [`$${Number(value ?? 0).toLocaleString("es-CO")}`, name]
+                                    : [Number(value ?? 0).toLocaleString("es-CO"), name]
+                            }
+                        />
+                        <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
+                        <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="ventas"
+                            name="Ventas"
+                            stroke="#f97316"
+                            strokeWidth={2.5}
+                            dot={{ r: 4, fill: "#f97316", strokeWidth: 2, stroke: "#ffffff" }}
+                            activeDot={{ r: 6 }}
+                        />
+                        <Line
+                            yAxisId="right"
+                            type="monotone"
+                            dataKey="reservas"
+                            name="Reservas"
+                            stroke="#0f766e"
+                            strokeWidth={2.5}
+                            dot={{ r: 4, fill: "#0f766e", strokeWidth: 2, stroke: "#ffffff" }}
+                            activeDot={{ r: 6 }}
+                        />
+                    </LineChart>
+                </ResponsiveContainer>
+            </CardContent>
+        </Card>
+    );
 }
+
 export function ToursChart({ data = TOURS_PERFORMANCE }) {
-    return (<Card>
-      <CardHeader>
-        <CardTitle>Top Tours</CardTitle>
-        <CardDescription>Reservas por tour</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" className="stroke-border"/>
-            <XAxis dataKey="tour" className="text-xs"/>
-            <YAxis className="text-xs"/>
-            <Tooltip />
-            <Legend />
-            <Bar dataKey="reservas" fill="#2563eb" radius={[4, 4, 0, 0]}/>
-          </BarChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>);
+    return (
+        <Card className="border-border/80 shadow-sm overflow-hidden">
+            <CardHeader className="pb-3 border-b bg-muted/20">
+                <div className="flex items-center gap-2.5">
+                    <div className="h-8 w-8 rounded-lg bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
+                        <MapPin className="h-4 w-4" />
+                    </div>
+                    <div>
+                        <CardTitle className="text-base font-semibold tracking-tight">
+                            Top Tours
+                        </CardTitle>
+                        <CardDescription className="text-xs">
+                            Comparativa de reservas registradas por tour
+                        </CardDescription>
+                    </div>
+                </div>
+            </CardHeader>
+            <CardContent className="pt-5">
+                <ResponsiveContainer width="100%" height={300}>
+                    <BarChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                        <XAxis
+                            dataKey="tour"
+                            tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={{ stroke: "hsl(var(--border))" }}
+                            tickLine={false}
+                        />
+                        <YAxis
+                            tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={false}
+                            tickLine={false}
+                            allowDecimals={false}
+                        />
+                        <Tooltip contentStyle={tooltipStyle} />
+                        <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
+                        <Bar
+                            dataKey="reservas"
+                            name="Reservas"
+                            fill="#f97316"
+                            radius={[6, 6, 0, 0]}
+                            maxBarSize={44}
+                        />
+                    </BarChart>
+                </ResponsiveContainer>
+            </CardContent>
+        </Card>
+    );
 }
+
 export function GuidesChart({ data = GUIDES_PERFORMANCE }) {
-    return (<Card>
-      <CardHeader>
-        <CardTitle>Desempeño de Guías</CardTitle>
-        <CardDescription>Tours realizados por guía</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={data} layout="vertical">
-            <CartesianGrid strokeDasharray="3 3" className="stroke-border"/>
-            <XAxis type="number" className="text-xs"/>
-            <YAxis dataKey="guia" type="category" width={120} className="text-xs"/>
-            <Tooltip />
-            <Legend />
-            <Bar dataKey="tours" fill="#06b6d4" radius={[0, 4, 4, 0]}/>
-            <Bar dataKey="rating" fill="#22c55e" radius={[0, 4, 4, 0]}/>
-          </BarChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>);
+    return (
+        <Card className="border-border/80 shadow-sm overflow-hidden">
+            <CardHeader className="pb-3 border-b bg-muted/20">
+                <div className="flex items-center gap-2.5">
+                    <div className="h-8 w-8 rounded-lg bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
+                        <Award className="h-4 w-4" />
+                    </div>
+                    <div>
+                        <CardTitle className="text-base font-semibold tracking-tight">
+                            Desempeño de Guías
+                        </CardTitle>
+                        <CardDescription className="text-xs">
+                            Tours realizados y calificación promedio por guía
+                        </CardDescription>
+                    </div>
+                </div>
+            </CardHeader>
+            <CardContent className="pt-5">
+                <ResponsiveContainer width="100%" height={300}>
+                    <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, left: 8, bottom: 4 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" horizontal={false} />
+                        <XAxis
+                            type="number"
+                            tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={{ stroke: "hsl(var(--border))" }}
+                            tickLine={false}
+                        />
+                        <YAxis
+                            dataKey="guia"
+                            type="category"
+                            width={120}
+                            tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                            axisLine={false}
+                            tickLine={false}
+                        />
+                        <Tooltip contentStyle={tooltipStyle} />
+                        <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
+                        <Bar dataKey="tours" name="Tours" fill="#0f766e" radius={[0, 6, 6, 0]} barSize={14} />
+                        <Bar dataKey="rating" name="Rating" fill="#f59e0b" radius={[0, 6, 6, 0]} barSize={14} />
+                    </BarChart>
+                </ResponsiveContainer>
+            </CardContent>
+        </Card>
+    );
 }
+
 export { StatsGrid as ReportsStatsGrid };

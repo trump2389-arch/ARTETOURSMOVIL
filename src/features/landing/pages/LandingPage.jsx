@@ -8,6 +8,7 @@ import { Stats } from "../components/Stats";
 import { Gallery } from "../components/Gallery";
 import { Testimonials } from "../components/Testimonials";
 import { Footer } from "../components/Footer";
+import { WhatsAppFloatingButton } from "@/shared/components/WhatsAppFloatingButton";
 export function LandingPage() {
     const { slide, setSlide, mobileOpen, setMobileOpen, searchType, setSearchType, searchDate, setSearchDate, searchPeople, setSearchPeople, liked, setLiked, email, setEmail, subscribed, setSubscribed, prev, next, } = useLanding();
     return (<div className="min-h-screen bg-white overflow-x-hidden">
@@ -58,5 +59,6 @@ export function LandingPage() {
       <Testimonials />
 
       <Footer email={email} setEmail={setEmail} subscribed={subscribed} setSubscribed={setSubscribed}/>
+      <WhatsAppFloatingButton />
     </div>);
 }

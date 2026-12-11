@@ -90,104 +90,71 @@ export function GuideDetailDialog({ open, onOpenChange, guide }) {
     if (!guide)
         return null;
     const id = guide.id_guia ?? guide.id_usuario;
-    const nombreCompleto = (guide.firstName ?? "") + " " + (guide.lastName ?? "");
+    const nombreCompleto = `${guide.firstName ?? ""} ${guide.lastName ?? ""}`.trim();
+    const idiomasTexto =
+        (guide.idiomas ?? []).length === 0
+            ? "Sin idiomas registrados"
+            : (guide.idiomas ?? [])
+                  .map((i) => {
+                      const nombre = IDIOMA_OPTIONS.find((o) => o.value === i.id_idioma)?.label ?? `Idioma #${i.id_idioma}`;
+                      const nivel = NIVEL_IDIOMA_OPTIONS.find((n) => n.value === i.nivel)?.label ?? i.nivel;
+                      return `${nombre} (${nivel})`;
+                  })
+                  .join(", ");
 
-    return (<Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[680px] max-h-[88vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle>Detalle del Guía</DialogTitle>
-          <DialogDescription>Información completa de {nombreCompleto}</DialogDescription>
-        </DialogHeader>
-        <div className="flex-1 overflow-y-auto pr-1 space-y-5 py-2">
-          <div className="grid grid-cols-2 gap-4">
-            <div><Label className="text-xs text-muted-foreground">ID Guía</Label><Input disabled value={String(id)}/></div>
-            <div><Label className="text-xs text-muted-foreground">ID Usuario</Label><Input disabled value={String(guide.id_usuario ?? id)}/></div>
-            <div><Label className="text-xs text-muted-foreground">Nombre</Label><Input disabled value={guide.firstName ?? ""}/></div>
-            <div><Label className="text-xs text-muted-foreground">Apellido</Label><Input disabled value={guide.lastName ?? ""}/></div>
-            <div><Label className="text-xs text-muted-foreground">Correo</Label><Input disabled value={guide.correo ?? ""}/></div>
-            <div><Label className="text-xs text-muted-foreground">Teléfono</Label><Input disabled value={guide.telefono ?? ""}/></div>
-            <div><Label className="text-xs text-muted-foreground">Tipo Documento</Label><Input disabled value={guide.tipo_documento ?? ""}/></div>
-            <div><Label className="text-xs text-muted-foreground">Número Documento</Label><Input disabled value={guide.numero_documento ?? ""}/></div>
-            <div><Label className="text-xs text-muted-foreground">Fecha Nacimiento</Label><Input disabled value={guide.fecha_nacimiento ?? "N/A"}/></div>
-            <div><Label className="text-xs text-muted-foreground">Género</Label><Input disabled value={guide.genero ?? "N/A"}/></div>
-            <div><Label className="text-xs text-muted-foreground">Nacionalidad</Label><Input disabled value={guide.nacionalidad ?? "N/A"}/></div>
-            <div><Label className="text-xs text-muted-foreground">País Residencia</Label><Input disabled value={guide.pais_residencia ?? "N/A"}/></div>
-            <div><Label className="text-xs text-muted-foreground">Ciudad Residencia</Label><Input disabled value={guide.ciudad_residencia ?? "N/A"}/></div>
-            <div><Label className="text-xs text-muted-foreground">Años Experiencia</Label><Input disabled value={guide.experiencia_anios ?? guide.experiencia_anios === 0 ? String(guide.experiencia_anios) : "N/A"}/></div>
-            <div className="col-span-2"><Label className="text-xs text-muted-foreground">Dirección</Label><Input disabled value={guide.direccion ?? "N/A"}/></div>
-            <div className="col-span-2"><Label className="text-xs text-muted-foreground">Especialidad Principal</Label><Input disabled value={guide.especialidad ?? "N/A"}/></div>
-            <div className="col-span-2"><Label className="text-xs text-muted-foreground">Certificaciones (texto)</Label><Input disabled value={guide.certificaciones ?? "N/A"}/></div>
-            <div className="col-span-2"><Label className="text-xs text-muted-foreground">Foto URL</Label><Input disabled value={guide.foto_url ?? "N/A"}/></div>
-            <div><Label className="text-xs text-muted-foreground">Estado Usuario</Label>
-              <div className="pt-2"><StatusBadge status={guide.estado} map={estadoUsuarioMap}/></div>
-            </div>
-            <div><Label className="text-xs text-muted-foreground">Fecha Ingreso</Label><Input disabled value={guide.joinedAt ?? ""}/></div>
-            <div><Label className="text-xs text-muted-foreground">Tours Realizados</Label><Input disabled value={String(guide.toursCount ?? 0)}/></div>
-            <div><Label className="text-xs text-muted-foreground">Rating</Label>
-              <div className="pt-2 flex items-center gap-2"><Star className="h-4 w-4 text-warning fill-warning"/>{guide.rating ?? 0}/5</div>
-            </div>
-          </div>
+    const certificacionesPuente = guide.certificaciones_puente ?? [];
 
-          <Separator />
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-[560px] max-h-[85vh] overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>Detalle del Guía</DialogTitle>
+                    <DialogDescription>Información en texto de {nombreCompleto || "este guía"}</DialogDescription>
+                </DialogHeader>
 
-          <div className="space-y-2">
-            <Label>Biografía</Label>
-            <div className="rounded-lg border p-3 bg-muted/20 text-sm whitespace-pre-line">
-              {guide.biografia ?? "Sin biografía registrada."}
-            </div>
-          </div>
+                <div className="space-y-2.5 py-3 text-sm leading-relaxed">
+                    <p><span className="font-semibold">ID Guía:</span> {id}</p>
+                    <p><span className="font-semibold">ID Usuario:</span> {guide.id_usuario ?? id}</p>
+                    <p><span className="font-semibold">Nombre completo:</span> {nombreCompleto || "—"}</p>
+                    <p><span className="font-semibold">Correo electrónico:</span> {guide.correo || "—"}</p>
+                    <p><span className="font-semibold">Teléfono:</span> {guide.telefono || "—"}</p>
+                    <p><span className="font-semibold">Documento:</span> {guide.tipo_documento ? `${guide.tipo_documento} - ${guide.numero_documento || ""}` : guide.numero_documento || "—"}</p>
+                    <p><span className="font-semibold">Fecha de nacimiento:</span> {guide.fecha_nacimiento || "N/A"}</p>
+                    <p><span className="font-semibold">Género:</span> {guide.genero || "N/A"}</p>
+                    <p><span className="font-semibold">Nacionalidad:</span> {guide.nacionalidad || "N/A"}</p>
+                    <p><span className="font-semibold">País y ciudad de residencia:</span> {[guide.ciudad_residencia, guide.pais_residencia].filter(Boolean).join(", ") || "N/A"}</p>
+                    <p><span className="font-semibold">Dirección:</span> {guide.direccion || "N/A"}</p>
+                    <p><span className="font-semibold">Años de experiencia:</span> {guide.experiencia_anios ?? (guide.experiencia_anios === 0 ? "0" : "N/A")}</p>
+                    <p><span className="font-semibold">Especialidad principal:</span> {guide.especialidad || "N/A"}</p>
+                    <p><span className="font-semibold">Estado:</span> {guide.estado || "—"}</p>
+                    <p><span className="font-semibold">Fecha de ingreso:</span> {guide.joinedAt || "—"}</p>
+                    <p><span className="font-semibold">Tours realizados:</span> {guide.toursCount ?? 0}</p>
+                    <p><span className="font-semibold">Calificación (Rating):</span> {guide.rating ?? 0} / 5</p>
+                    <p><span className="font-semibold">Biografía:</span> {guide.biografia || "Sin biografía registrada."}</p>
+                    <p><span className="font-semibold">Idiomas:</span> {idiomasTexto}</p>
+                    <p><span className="font-semibold">Certificaciones:</span> {guide.certificaciones || "N/A"}</p>
 
-          <Separator />
-
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 font-medium">
-                <Languages className="h-4 w-4 text-primary"/>
-                Idiomas
-            </div>
-            {(guide.idiomas ?? []).length === 0 ? (
-                <p className="text-sm text-muted-foreground">Sin idiomas registrados.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {(guide.idiomas ?? []).map((i, idx) => {
-                    const nombre = IDIOMA_OPTIONS.find((o) => o.value === i.id_idioma)?.label ?? "Idioma #" + i.id_idioma;
-                    const nivel = NIVEL_IDIOMA_OPTIONS.find((n) => n.value === i.nivel)?.label ?? i.nivel;
-                    return (<Badge key={idx} variant="outline">
-                        {nombre} <span className="text-muted-foreground mx-1">·</span> {nivel}
-                    </Badge>);
-                })}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 font-medium">
-                <Award className="h-4 w-4 text-primary"/>
-                Certificaciones (tabla puente)
-            </div>
-            {(guide.certificaciones_puente ?? []).length === 0 ? (
-                <p className="text-sm text-muted-foreground">Sin certificaciones registradas en tabla puente.</p>
-            ) : (
-              <div className="space-y-2">
-                {(guide.certificaciones_puente ?? []).map((c, idx) => {
-                    const cert = CERTIFICACION_OPTIONS.find((o) => o.value === c.id_certificacion);
-                    return (
-                        <div key={idx} className="rounded-lg border p-3 bg-muted/20 text-sm space-y-1">
-                            <div className="font-medium">{cert?.label ?? "Certificación #" + c.id_certificacion}</div>
-                            <div className="grid grid-cols-3 gap-3 text-xs text-muted-foreground">
-                                <span>Obtención: {c.fecha_obtencion || "—"}</span>
-                                <span>Vencimiento: {c.fecha_vencimiento || "—"}</span>
-                                <span>N°: {c.numero_certificado || "—"}</span>
-                            </div>
+                    {certificacionesPuente.length > 0 && (
+                        <div className="border-t pt-2.5 space-y-1">
+                            <p className="font-semibold">Detalle de certificaciones:</p>
+                            {certificacionesPuente.map((c, idx) => {
+                                const cert = CERTIFICACION_OPTIONS.find((o) => o.value === c.id_certificacion);
+                                return (
+                                    <p key={idx}>
+                                        • {cert?.label ?? `Certificación #${c.id_certificacion}`} — Obtención: {c.fecha_obtencion || "—"}, Vencimiento: {c.fecha_vencimiento || "—"}, N°: {c.numero_certificado || "—"}
+                                    </p>
+                                );
+                            })}
                         </div>
-                    );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-        <DialogFooter className="pt-4 border-t"><Button onClick={() => onOpenChange(false)}>Cerrar</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>);
+                    )}
+                </div>
+
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Cerrar
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
 }

@@ -69,12 +69,15 @@ export function BookingsPage() {
                             onSort={state.sortable.handleSort}
                             getSortIcon={state.sortable.getSortIcon}
                             totalItems={state.pagination.totalItems}
+                            startIndex={state.pagination.startIndex}
                         />
                         <TablePagination
                             currentPage={state.pagination.currentPage}
                             totalPages={state.pagination.totalPages}
                             totalItems={state.pagination.totalItems}
+                            itemsPerPage={state.pagination.itemsPerPage}
                             onPageChange={state.pagination.goToPage}
+                            onItemsPerPageChange={state.pagination.setItemsPerPage}
                             itemsLabel="reservas"
                         />
                     </CardContent>
@@ -87,6 +90,7 @@ export function BookingsPage() {
                 formData={state.formData}
                 setFormData={state.setFormData}
                 onSubmit={state.handleCreate}
+                existingBookings={state.bookings}
             />
 
             <BookingCreateEditDialog
@@ -95,6 +99,8 @@ export function BookingsPage() {
                 formData={state.formData}
                 setFormData={state.setFormData}
                 onSubmit={state.handleEdit}
+                existingBookings={state.bookings}
+                editingBookingId={state.dialogs.selectedItem?.id_reserva ?? state.dialogs.selectedItem?.id ?? null}
                 isEdit
             />
 

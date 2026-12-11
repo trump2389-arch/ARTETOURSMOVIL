@@ -1,6 +1,7 @@
 import { METODO_PAGO_OPTIONS, ESTADO_VENTA_OPTIONS } from "@/shared/constants/dbEnums.js";
 import { mockReservas, mockClientes, mockTours } from "@/features/admin/reservas/bookingServices";
 import { api, isApiConfigured } from "@/shared/lib/api";
+import { exportStyledExcel } from "@/shared/lib/exportExcel";
 
 function withMockDelay(data, _delayMs = 0) {
   return Promise.resolve(data);
@@ -267,8 +268,7 @@ export const ventaServices = {
 
   async deleteVenta(id_venta) {
     if (isApiConfigured) {
-      await api.delete(`/sales/${id_venta}`);
-      return true;
+      return api.delete(`/sales/${id_venta}`);
     }
     const tieneAbonos = mockAbonos.some((a) => a.id_venta === id_venta);
     if (tieneAbonos) {
@@ -314,30 +314,29 @@ export const ventaServices = {
 
   exportVentasCSV(ventas) {
     const headers = [
-      "NroVenta", "CodReserva", "Cliente", "Tour", "FechaVenta",
+      "N° Venta", "Código Reserva", "Cliente", "Tour", "Fecha Venta",
       "Subtotal", "Impuestos", "Descuento", "Total", "Estado", "Observaciones",
     ];
     const rows = ventas.map((v) => [
-      v.numero_venta,
-      v.codigo_reserva,
-      v.cliente_nombre,
-      v.tour_nombre,
-      v.fecha_venta,
-      v.subtotal,
-      v.impuestos,
-      v.descuento,
-      v.total,
-      v.estado,
-      (v.observaciones ?? "").replace(/"/g, '""'),
+      v.numero_venta ?? "",
+      v.codigo_reserva ?? "",
+      v.cliente_nombre ?? "",
+      v.tour_nombre ?? "",
+      v.fecha_venta ?? "",
+      Number(v.subtotal ?? 0),
+      Number(v.impuestos ?? 0),
+      Number(v.descuento ?? 0),
+      Number(v.total ?? 0),
+      v.estado ?? "",
+      v.observaciones ?? "",
     ]);
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `ventas-${new Date().toISOString().split("T")[0]}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    exportStyledExcel({
+      filename: "ventas",
+      sheetName: "Ventas",
+      title: "Registro de Ventas",
+      headers,
+      rows,
+    });
   },
 };
 
@@ -429,14 +428,36 @@ export const abonoServices = {
   },
 
   async uploadComprobante(id_abono, file) {
-    if (!isApiConfigured) throw new Error("La carga de fotos requiere la conexión con la API.");
+    if (!isApiConfigured) throw new Error("La carga de comprobantes requiere la conexión con la API.");
     return api.postFile(`/payments/${id_abono}/comprobante`, file);
+  },
+
+  async getComprobanteBlob(id_abono) {
+    if (!isApiConfigured) throw new Error("La consulta de comprobantes requiere la conexión con la API.");
+    return api.getBlob(`/payments/${id_abono}/comprobante`);
+  },
+
+  async reviewAbono(id_abono, decision, motivo_rechazo = "") {
+    if (isApiConfigured) {
+      const updated = await api.patch(`/payments/${id_abono}/revision`, {
+        decision,
+        motivo_rechazo: decision === "RECHAZADO" ? motivo_rechazo : null,
+      });
+      return mapAbonoFromApi(updated);
+    }
+    const idx = mockAbonos.findIndex((a) => Number(a.id_abono) === Number(id_abono));
+    if (idx === -1) return null;
+    mockAbonos[idx] = {
+      ...mockAbonos[idx],
+      estado_aprobacion: decision,
+      motivo_rechazo: decision === "RECHAZADO" ? motivo_rechazo : null,
+    };
+    return mapAbonoFromApi(mockAbonos[idx]);
   },
 
   async deleteAbono(id_abono) {
     if (isApiConfigured) {
-      await api.delete(`/payments/${id_abono}`);
-      return true;
+      return api.delete(`/payments/${id_abono}`);
     }
     const idx = mockAbonos.findIndex((a) => a.id_abono === id_abono);
     if (idx === -1) return withMockDelay(false);
@@ -467,28 +488,27 @@ export const abonoServices = {
 
   exportAbonosCSV(abonos) {
     const headers = [
-      "NroVenta", "Cliente", "Tour", "FechaAbono",
-      "MetodoPago", "Monto", "Referencia", "ComprobanteURL", "Observaciones",
+      "N° Venta", "Cliente", "Tour", "Fecha Abono",
+      "Método de Pago", "Monto", "Estado", "Referencia", "Observaciones",
     ];
     const rows = abonos.map((a) => [
       a.numero_venta ?? "",
       a.cliente_nombre ?? "",
       a.tour_nombre ?? "",
-      a.fecha_abono,
+      a.fecha_abono ?? "",
       a.metodo_pago ?? "",
-      a.monto,
+      Number(a.monto ?? 0),
+      a.estado_aprobacion ?? "APROBADO",
       a.referencia ?? "",
-      a.comprobante_url ?? "",
-      (a.observaciones ?? "").replace(/"/g, '""'),
+      a.observaciones ?? "",
     ]);
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `abonos-${new Date().toISOString().split("T")[0]}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    exportStyledExcel({
+      filename: "abonos",
+      sheetName: "Abonos",
+      title: "Registro de Abonos y Pagos",
+      headers,
+      rows,
+    });
   },
 };
 
@@ -584,7 +604,17 @@ function ventaASalesAntiguo(v) {
     tour_nombre: tourNombre,
     id_reserva: v.id_reserva,
     observaciones: v.observaciones ?? "",
+    puede_eliminar: v.puede_eliminar !== undefined
+      ? Boolean(v.puede_eliminar)
+      : abonosV.length === 0,
   };
+}
+
+function mapApprovalToUiStatus(estadoAprobacion) {
+  const normalized = String(estadoAprobacion ?? "APROBADO").trim().toUpperCase();
+  if (normalized === "PENDIENTE") return "pending";
+  if (normalized === "RECHAZADO") return "rejected";
+  return "completed";
 }
 
 function mapAbonoFromApi(abono) {
@@ -600,6 +630,8 @@ function mapAbonoFromApi(abono) {
   const codigoReserva = abono.codigo_reserva || reservation.codigo_reserva || "";
   const ventaTotal = Number(abono.venta_total ?? sale.total ?? 0);
   const fechaAbono = String(abono.fecha_abono ?? "").slice(0, 10);
+  const estadoAprobacion = String(abono.estado_aprobacion ?? "APROBADO").trim().toUpperCase();
+  const uiStatus = mapApprovalToUiStatus(estadoAprobacion);
   const siblings = mockAbonos
     .filter((a) => Number(a.id_venta) === Number(abono.id_venta))
     .map((a) => ({
@@ -607,7 +639,8 @@ function mapAbonoFromApi(abono) {
       date: String(a.fecha_abono ?? a.date ?? "").slice(0, 10),
       amount: Number(a.monto ?? a.amount ?? 0),
       method: a.metodo_pago || metodosPagoCatalogo.find((m) => Number(m.id_metodo_pago) === Number(a.id_metodo_pago))?.nombre || "",
-      status: "completed",
+      status: mapApprovalToUiStatus(a.estado_aprobacion),
+      estado_aprobacion: String(a.estado_aprobacion ?? "APROBADO").trim().toUpperCase(),
       reference: a.referencia ?? a.reference ?? "",
     }));
   return {
@@ -619,7 +652,14 @@ function mapAbonoFromApi(abono) {
     amount: Number(abono.monto ?? 0),
     monto: Number(abono.monto ?? 0),
     method: metodoPago,
-    status: "completed",
+    status: uiStatus,
+    estado_aprobacion: estadoAprobacion,
+    motivo_rechazo: abono.motivo_rechazo ?? null,
+    revisado_por_nombre: abono.revisado_por_nombre ?? null,
+    fecha_revision: abono.fecha_revision ?? null,
+    tiene_comprobante: Boolean(abono.tiene_comprobante || abono.comprobante_url),
+    comprobante_mime: abono.comprobante_mime ?? null,
+    reserva_estado: abono.reserva_estado ?? null,
     reference: abono.referencia ?? "",
     invoice: numeroVenta,
     client: clienteNombre,
@@ -636,7 +676,8 @@ function mapAbonoFromApi(abono) {
       date: fechaAbono,
       amount: Number(abono.monto ?? 0),
       method: metodoPago,
-      status: "completed",
+      status: uiStatus,
+      estado_aprobacion: estadoAprobacion,
       reference: abono.referencia ?? "",
     }],
   };
@@ -779,27 +820,26 @@ abonoServices.computeAbonosStats = function (payments, filteredCount) {
 
 ventaServices.exportVentasCSV = function (ventasOCsv) {
   if (Array.isArray(ventasOCsv) && ventasOCsv.length > 0 && "invoice" in ventasOCsv[0]) {
-    const headers = ["Factura", "Cliente", "Tour", "Fecha", "Subtotal", "Descuento", "Comisión", "Total", "Estado", "MétodoPago"];
+    const headers = ["Factura", "Cliente", "Tour", "Fecha", "Subtotal", "Descuento", "Comisión", "Total", "Estado", "Método de Pago"];
     const rows = ventasOCsv.map((s) => [
-      s.invoice,
-      s.client,
-      s.tour,
-      s.date,
-      s.subtotal,
-      s.discount,
-      s.commission,
-      s.total,
-      s.status,
-      s.paymentMethod,
+      s.invoice ?? "",
+      s.client ?? "",
+      s.tour ?? "",
+      s.date ?? "",
+      Number(s.subtotal ?? 0),
+      Number(s.discount ?? 0),
+      Number(s.commission ?? 0),
+      Number(s.total ?? 0),
+      s.estado ?? s.status ?? "",
+      s.paymentMethod ?? "",
     ]);
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `ventas-${new Date().toISOString().split("T")[0]}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    exportStyledExcel({
+      filename: "ventas",
+      sheetName: "Ventas",
+      title: "Registro de Ventas",
+      headers,
+      rows,
+    });
     return;
   }
   return originalExportSalesCSV(ventasOCsv);
@@ -807,25 +847,24 @@ ventaServices.exportVentasCSV = function (ventasOCsv) {
 
 abonoServices.exportAbonosCSV = function (paymentsOCsv) {
   if (Array.isArray(paymentsOCsv) && paymentsOCsv.length > 0 && "invoice" in paymentsOCsv[0]) {
-    const headers = ["Factura", "Cliente", "Tour", "FechaPago", "Método", "Monto", "Estado", "Referencia"];
+    const headers = ["Factura", "Cliente", "Tour", "Fecha Pago", "Método", "Monto", "Estado", "Referencia"];
     const rows = paymentsOCsv.map((p) => [
-      p.invoice,
-      p.client,
-      p.tour,
-      p.date,
-      p.method,
-      p.amount,
-      p.status,
+      p.invoice ?? "",
+      p.client ?? "",
+      p.tour ?? "",
+      p.date ?? "",
+      p.method ?? "",
+      Number(p.amount ?? 0),
+      p.estado_aprobacion ?? p.status ?? "",
       p.reference ?? "",
     ]);
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `abonos-${new Date().toISOString().split("T")[0]}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    exportStyledExcel({
+      filename: "abonos",
+      sheetName: "Abonos",
+      title: "Registro de Abonos y Pagos",
+      headers,
+      rows,
+    });
     return;
   }
   return originalExportPaymentsCSV(paymentsOCsv);

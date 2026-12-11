@@ -1,20 +1,28 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
-import { Separator } from "@/shared/components/ui/separator";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/shared/components/ui/form";
+import { FormStepIndicator } from "@/shared/components/ui/form-step-indicator";
 import { TIPO_DOCUMENTO_OPTIONS, GENERO_OPTIONS, ESTADO_USUARIO_OPTIONS, NATIONALITY_OPTIONS } from "@/shared/constants/dbEnums";
 import { PhoneInput, NumericInput } from "@/shared/components/PhoneInput";
 import { BirthDateSelect } from "@/shared/components/BirthDateSelect";
 import { COUNTRY_OPTIONS, getCitiesForCountry } from "@/shared/constants/locationOptions";
 import { emptyClientForm } from "../clientServices";
-import { clientSchema } from "../validations/clientValidation";
+import { clientCreateSchema, clientEditSchema } from "../validations/clientValidation";
+
+const CLIENT_STEPS = [
+  "Identificación y cuenta",
+  "Datos personales y residencia",
+  "Contacto de emergencia",
+  "Preferencias y estado",
+];
 
 const PARENTESCO_OPTIONS = [
   "Madre",
@@ -43,18 +51,50 @@ function SectionTitle({ title, subtitle, icon }) {
 }
 
 export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormData, onSubmit, isEdit = false }) {
+  const [currentStep, setCurrentStep] = useState(0);
+  const schema = isEdit ? clientEditSchema : clientCreateSchema;
   const form = useForm({
     defaultValues: { ...emptyClientForm, ...formData },
-    resolver: zodResolver(clientSchema),
+    resolver: zodResolver(schema),
   });
 
   useEffect(() => {
     if (open) {
-      form.reset({ ...emptyClientForm, ...formData });
+      form.reset({ ...emptyClientForm, ...formData, password: "" });
+      setCurrentStep(0);
     }
     // Solo reiniciar el formulario al abrir el modal
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const STEP_REQUIRED_FIELDS = [
+    ["tipo_documento", "numero_documento", "firstName", "lastName", "correo", "telefono", "password"],
+    ["fecha_nacimiento", "genero", "nacionalidad", "pais_residencia", "ciudad_residencia", "direccion"],
+    ["contacto_emergencia_nombre", "contacto_emergencia_telefono", "contacto_emergencia_parentesco"],
+    ["preferencias", "observaciones", "estado"],
+  ];
+
+  const handleInvalidSubmit = (errors) => {
+    const errorKeys = Object.keys(errors || {});
+    if (errorKeys.length === 0) return;
+    const stepIndex = STEP_REQUIRED_FIELDS.findIndex((fields) =>
+      fields.some((fieldName) => errorKeys.includes(fieldName))
+    );
+    if (stepIndex >= 0 && stepIndex !== currentStep) {
+      setCurrentStep(stepIndex);
+    }
+    toast.error("Revisa los campos marcados en rojo antes de guardar.");
+  };
+
+  const nextStep = async (e) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    const valid = await form.trigger(STEP_REQUIRED_FIELDS[currentStep]);
+    if (valid) setCurrentStep((s) => Math.min(s + 1, CLIENT_STEPS.length - 1));
+  };
+  const prevStep = () => setCurrentStep((s) => Math.max(s - 1, 0));
+  const isFirstStep = currentStep === 0;
+  const isLastStep = currentStep === CLIENT_STEPS.length - 1;
 
   const handleSubmit = async (datosLimpios) => {
     const payload = {
@@ -62,6 +102,7 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
         nombre: datosLimpios.firstName?.trim(),
         apellido: datosLimpios.lastName?.trim(),
         correo: datosLimpios.correo,
+        ...(datosLimpios.password ? { password: datosLimpios.password } : {}),
         telefono: datosLimpios.telefono,
         estado: datosLimpios.estado,
       },
@@ -81,25 +122,30 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
         observaciones: datosLimpios.observaciones || null,
       },
     };
-    setFormData?.(payload);
     await onSubmit(payload);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[780px] max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{isEdit ? "Editar Cliente" : "Crear Nuevo Cliente"}</DialogTitle>
-          <DialogDescription>
-            {isEdit
-              ? "Actualiza la información personal, contacto y residencia del cliente"
-              : "Completa los datos de identificación, contacto y ubicación del cliente"}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="sm:max-w-[780px] max-h-[90vh] flex flex-col p-0 gap-0">
+        <div className="px-6 py-4 border-b">
+          <DialogHeader className="text-left mb-4">
+            <DialogTitle>{isEdit ? "Editar Cliente" : "Crear Nuevo Cliente"}</DialogTitle>
+            <DialogDescription>
+              {isEdit
+                ? "Actualiza la información del cliente paso a paso"
+                : "Ingresa los datos del nuevo cliente en 4 pasos"}
+            </DialogDescription>
+          </DialogHeader>
+          <FormStepIndicator steps={CLIENT_STEPS} currentStep={currentStep} onStepClick={setCurrentStep} />
+        </div>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-5">
-            <SectionTitle title="1. Identificación y Cuenta" subtitle="Documento de identidad y datos principales de contacto" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
+          <form onSubmit={(e) => e.preventDefault()} className="flex flex-col flex-1 min-h-0">
+            <div key={currentStep} className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+              {currentStep === 0 && (
+                <>
+                  <SectionTitle title="Paso 1 · Identificación y Cuenta" subtitle="Documento de identidad y datos principales de contacto" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
               <FormField
                 control={form.control}
                 name="tipo_documento"
@@ -210,16 +256,38 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                   </FormItem>
                 )}
               />
+              <FormField
+                control={form.control}
+                name="password"
+                render={({ field }) => (
+                  <FormItem className="sm:col-span-2">
+                    <FormLabel>{isEdit ? "Nueva Contraseña de Acceso (opcional)" : "Contraseña de Acceso del Cliente *"}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="password"
+                        autoComplete="new-password"
+                        {...field}
+                        value={field.value ?? ""}
+                        placeholder={isEdit ? "Dejar en blanco para mantener la contraseña actual..." : "Mínimo 8 caracteres para iniciar sesión como Turista..."}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
             </div>
+                </>
+              )}
 
-            <Separator />
-            <SectionTitle title="2. Datos Personales y Residencia" subtitle="Fecha de nacimiento (+18), nacionalidad y ubicación" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
+              {currentStep === 1 && (
+                <>
+                  <SectionTitle title="Paso 2 · Datos Personales y Residencia" subtitle="Fecha de nacimiento (+18), nacionalidad y ubicación" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
               <FormField
                 control={form.control}
                 name="fecha_nacimiento"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="sm:col-span-2">
                     <FormLabel>Fecha de nacimiento *</FormLabel>
                     <FormControl>
                       <BirthDateSelect value={field.value ?? ""} onChange={field.onChange} />
@@ -365,15 +433,18 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                 )}
               />
             </div>
+                </>
+              )}
 
-            <Separator />
-            <SectionTitle title="3. Contacto de Emergencia" subtitle="Persona a contactar en caso de novedad durante un tour" />
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pl-1">
+              {currentStep === 2 && (
+                <>
+                  <SectionTitle title="Paso 3 · Contacto de Emergencia" subtitle="Persona a contactar en caso de novedad durante un tour" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
               <FormField
                 control={form.control}
                 name="contacto_emergencia_nombre"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="sm:col-span-2">
                     <FormLabel>Nombre completo</FormLabel>
                     <FormControl>
                       <Input {...field} value={field.value ?? ""} placeholder="María Pérez" />
@@ -435,10 +506,13 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                 }}
               />
             </div>
+                </>
+              )}
 
-            <Separator />
-            <SectionTitle title="4. Preferencias, Observaciones y Estado" subtitle="Notas internas y estado de la cuenta del cliente" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
+              {currentStep === 3 && (
+                <>
+                  <SectionTitle title="Paso 4 · Preferencias, Observaciones y Estado" subtitle="Notas internas y estado de la cuenta del cliente" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-1">
               <FormField
                 control={form.control}
                 name="preferencias"
@@ -505,7 +579,6 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
 
             {isEdit && (
               <>
-                <Separator />
                 <SectionTitle title="Resumen de Reservas (solo lectura)" subtitle="Datos calculados automáticamente" />
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pl-1">
                   <div className="space-y-1">
@@ -535,14 +608,35 @@ export function ClientCreateEditDialog({ open, onOpenChange, formData, setFormDa
                 </div>
               </>
             )}
+                </>
+              )}
+            </div>
 
-            <DialogFooter>
+            <DialogFooter className="px-6 py-4 border-t bg-background justify-between">
               <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? "Guardando..." : isEdit ? "Guardar Cambios" : "Crear Cliente"}
-              </Button>
+              <div className="flex items-center gap-2">
+                {!isFirstStep && (
+                  <Button type="button" variant="outline" onClick={prevStep}>
+                    Anterior
+                  </Button>
+                )}
+                {!isLastStep ? (
+                  <Button key="btn-next-client" type="button" onClick={nextStep}>
+                    Siguiente
+                  </Button>
+                ) : (
+                  <Button
+                    key="btn-submit-client"
+                    type="button"
+                    disabled={form.formState.isSubmitting}
+                    onClick={() => form.handleSubmit(handleSubmit, handleInvalidSubmit)()}
+                  >
+                    {form.formState.isSubmitting ? "Guardando..." : isEdit ? "Guardar Cambios" : "Crear Cliente"}
+                  </Button>
+                )}
+              </div>
             </DialogFooter>
           </form>
         </Form>

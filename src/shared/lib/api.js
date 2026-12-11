@@ -50,7 +50,12 @@ export const api = {
   post: (path, body) => apiRequest(path, { method: "POST", body: JSON.stringify(body) }),
   postFile: (path, file) => apiRequest(path, { method: "POST", body: file }),
   put: (path, body) => apiRequest(path, { method: "PUT", body: JSON.stringify(body) }),
-  delete: (path) => apiRequest(path, { method: "DELETE" }),
+  patch: (path, body) => apiRequest(path, { method: "PATCH", body: JSON.stringify(body) }),
+  delete: (path, body) =>
+    apiRequest(path, {
+      method: "DELETE",
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    }),
 };
 
 export function clearApiSession() {

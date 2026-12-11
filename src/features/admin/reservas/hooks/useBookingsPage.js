@@ -28,6 +28,9 @@ function flattenReserva(r) {
     codigo_reserva: r.codigo_reserva ?? "",
     fecha_reserva: r.fecha_reserva ?? "",
     fecha_cancelacion: r.fecha_cancelacion ?? null,
+    anulada_por: r.anulada_por ?? null,
+    anulada_por_nombre: r.anulada_por_nombre ?? null,
+    salida_id_tour: r.salida_id_tour ?? r.salidas_tour?.id_tour ?? null,
 
     cantidad_adultos: r.cantidad_adultos ?? 1,
     cantidad_ninos: r.cantidad_ninos ?? 0,
@@ -169,6 +172,35 @@ export function useBookingsPage() {
     filters.dateTo !== "" ||
     search.searchTerm !== "";
 
+  const findDuplicateBooking = useCallback(
+    (idTurista, idSalida, excludeBookingId = null) => {
+      if (!idTurista || !idSalida) return null;
+      const salida = SALIDA_OPTIONS.find((s) => Number(s.value) === Number(idSalida));
+      return (
+        crud.items.find((b) => {
+          if (excludeBookingId != null && Number(b.id_reserva ?? b.id) === Number(excludeBookingId)) {
+            return false;
+          }
+          if ((b.estado ?? b.status) === "CANCELADA") return false;
+          if (Number(b.id_turista) !== Number(idTurista)) return false;
+          if (Number(b.id_salida) === Number(idSalida)) return true;
+          if (
+            salida?.fecha &&
+            (b.salida_fecha ?? b.date) === salida.fecha &&
+            ((salida.id_tour != null && b.salida_id_tour != null && Number(b.salida_id_tour) === Number(salida.id_tour)) ||
+              (salida.tourNombre &&
+                (b.salida_tour_nombre ?? b.tour) &&
+                String(b.salida_tour_nombre ?? b.tour).toLowerCase() === String(salida.tourNombre).toLowerCase()))
+          ) {
+            return true;
+          }
+          return false;
+        }) ?? null
+      );
+    },
+    [crud.items]
+  );
+
   const handleCreate = useCallback(async (submittedData = formData) => {
     let reservaPayload;
     let participantes = [];
@@ -177,6 +209,15 @@ export function useBookingsPage() {
       participantes = submittedData.participantes ?? [];
     } else {
       reservaPayload = submittedData;
+    }
+    if (reservaPayload.estado !== "CANCELADA") {
+      const duplicate = findDuplicateBooking(reservaPayload.id_turista, reservaPayload.id_salida);
+      if (duplicate) {
+        toast.error(
+          `Este turista ya tiene una reserva activa (${duplicate.codigo_reserva || `#${duplicate.id_reserva}`}) para este tour y fecha. No se permite duplicar la reserva.`
+        );
+        return null;
+      }
     }
     const pax =
       Number(reservaPayload.cantidad_adultos ?? 0) +
@@ -201,7 +242,7 @@ export function useBookingsPage() {
       toast.success("Reserva creada exitosamente");
       return created;
     } catch (error) { toast.error(error.message || "No se pudo crear la reserva"); return null; }
-  }, [crud, formData, dialogs]);
+  }, [crud, formData, dialogs, findDuplicateBooking]);
 
   const handleEdit = useCallback(async (submittedData = formData) => {
     if (!dialogs.selectedItem) return;
@@ -215,6 +256,20 @@ export function useBookingsPage() {
       reservaPayload = submittedData;
     }
     const current = dialogs.selectedItem;
+    const nextEstado = reservaPayload.estado ?? current.estado;
+    if (nextEstado !== "CANCELADA") {
+      const duplicate = findDuplicateBooking(
+        reservaPayload.id_turista ?? current.id_turista,
+        reservaPayload.id_salida ?? current.id_salida,
+        id
+      );
+      if (duplicate) {
+        toast.error(
+          `Este turista ya tiene otra reserva activa (${duplicate.codigo_reserva || `#${duplicate.id_reserva}`}) para este tour y fecha.`
+        );
+        return;
+      }
+    }
     const pax =
       Number(reservaPayload.cantidad_adultos ?? current.cantidad_adultos ?? 0) +
       Number(reservaPayload.cantidad_ninos ?? current.cantidad_ninos ?? 0);
@@ -236,18 +291,34 @@ export function useBookingsPage() {
       dialogs.closeEdit();
       toast.success("Reserva actualizada exitosamente");
     } catch (error) { toast.error(error.message || "No se pudo actualizar la reserva"); }
-  }, [crud, dialogs, formData]);
+  }, [crud, dialogs, formData, findDuplicateBooking]);
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = useCallback(async (motivo = "") => {
     if (!dialogs.selectedItem) return;
     const id = dialogs.selectedItem.id_reserva ?? dialogs.selectedItem.id;
     try {
-      await bookingServices.deleteReserva(id);
-      crud.setItems((items) => items.filter((item) => item.id_reserva !== Number(id)));
-      if (isApiConfigured) await refreshBookingOptions().catch(() => {});
+      const res = await bookingServices.deleteReserva(id, motivo);
+      if (isApiConfigured) {
+        crud.setItems((await bookingServices.fetchReservas()).map(flattenReserva));
+        await refreshBookingOptions().catch(() => {});
+      } else {
+        crud.setItems((items) =>
+          items.map((item) =>
+            Number(item.id_reserva ?? item.id) === Number(id)
+              ? {
+                  ...item,
+                  estado: "CANCELADA",
+                  status: "CANCELADA",
+                  fecha_cancelacion: res?.record?.fecha_cancelacion ?? new Date().toISOString().slice(0, 16).replace("T", " "),
+                  motivo_cancelacion: motivo || res?.record?.motivo_cancelacion || "Anulada desde el sistema",
+                }
+              : item
+          )
+        );
+      }
+      toast.success(res?.message || "Reserva anulada exitosamente");
       dialogs.closeDelete();
-      toast.success("Reserva eliminada exitosamente");
-    } catch (error) { toast.error(error.message || "No se pudo eliminar la reserva"); }
+    } catch (error) { toast.error(error.message || "No se pudo anular la reserva"); }
   }, [crud, dialogs]);
 
   const handleToggleStatus = useCallback(
@@ -296,7 +367,7 @@ export function useBookingsPage() {
 
   const handleExportCSV = useCallback(() => {
     bookingServices.exportCSV(search.filteredData);
-    toast.success("Datos exportados a CSV");
+    toast.success("Reservas exportadas a Excel");
   }, [search]);
 
   useEffect(() => {

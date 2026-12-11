@@ -65,6 +65,7 @@ export function ToursPage() {
                     <CardContent className="pt-6">
                         <ToursTableFull
                             items={state.items}
+                            categories={state.categories}
                             onDetail={state.dialogs.openDetail}
                             onEdit={state.openEdit}
                             onDelete={state.dialogs.openDelete}
@@ -74,12 +75,15 @@ export function ToursPage() {
                             onSort={state.sortable.handleSort}
                             getSortIcon={state.sortable.getSortIcon}
                             totalItems={state.pagination.totalItems}
+                            startIndex={state.pagination.startIndex}
                         />
                         <TablePagination
                             currentPage={state.pagination.currentPage}
                             totalPages={state.pagination.totalPages}
                             totalItems={state.pagination.totalItems}
+                            itemsPerPage={state.pagination.itemsPerPage}
                             onPageChange={state.pagination.goToPage}
+                            onItemsPerPageChange={state.pagination.setItemsPerPage}
                             itemsLabel="tours"
                         />
                     </CardContent>
@@ -112,6 +116,7 @@ export function ToursPage() {
                 open={state.dialogs.isDetailOpen}
                 onOpenChange={state.dialogs.setIsDetailOpen}
                 tour={state.dialogs.selectedItem}
+                categories={state.categories}
             />
 
             <TourDeleteDialog

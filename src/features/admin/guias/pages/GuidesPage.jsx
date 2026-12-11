@@ -76,16 +76,21 @@ export function GuidesPage() {
                             onDelete={state.dialogs.openDelete}
                             onToggleActivo={state.handleToggleActivo}
                             onToggleDisponibilidad={state.handleToggleDisponibilidad}
+                            onApprove={state.handleApproveGuide}
+                            onReject={state.handleRejectGuide}
                             sortField={state.sortable.sortField}
                             onSort={state.sortable.handleSort}
                             getSortIcon={state.sortable.getSortIcon}
                             totalItems={state.pagination.totalItems}
+                            startIndex={state.pagination.startIndex}
                         />
                         <TablePagination
                             currentPage={state.pagination.currentPage}
                             totalPages={state.pagination.totalPages}
                             totalItems={state.pagination.totalItems}
+                            itemsPerPage={state.pagination.itemsPerPage}
                             onPageChange={state.pagination.goToPage}
+                            onItemsPerPageChange={state.pagination.setItemsPerPage}
                             itemsLabel="guías"
                         />
                     </CardContent>

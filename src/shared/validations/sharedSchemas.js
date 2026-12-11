@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getPhoneValidationError } from "../components/PhoneInput.jsx";
 import {
   TIPO_DOCUMENTO_ENUM,
   GENERO_ENUM,
@@ -74,12 +75,31 @@ export const optionalLongText = (max = 500) =>
 
 export const phoneSchema = requiredString("El teléfono es obligatorio.")
   .max(30, "El teléfono es demasiado largo.")
-  .regex(COLOMBIAN_PHONE_REGEX, "El teléfono no tiene un formato válido (solo números, +, - y espacios).");
+  .superRefine((v, ctx) => {
+    if (!COLOMBIAN_PHONE_REGEX.test(v)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "El teléfono no tiene un formato válido (solo números, +, - y espacios).",
+      });
+      return;
+    }
+    const countryErr = getPhoneValidationError(v);
+    if (countryErr) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: countryErr });
+    }
+  });
 
-export const optionalPhoneSchema = optionalString().refine(
-  (v) => !v || COLOMBIAN_PHONE_REGEX.test(v),
-  "El teléfono no tiene un formato válido."
-);
+export const optionalPhoneSchema = optionalString().superRefine((v, ctx) => {
+  if (!v) return;
+  if (!COLOMBIAN_PHONE_REGEX.test(v)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El teléfono no tiene un formato válido." });
+    return;
+  }
+  const countryErr = getPhoneValidationError(v);
+  if (countryErr) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: countryErr });
+  }
+});
 
 export const documentSchema = requiredString("El documento es obligatorio.", 4)
   .max(30, "El documento es demasiado largo.")

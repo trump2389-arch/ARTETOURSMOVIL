@@ -1,4 +1,5 @@
 import { api, isApiConfigured } from "@/shared/lib/api";
+import { exportStyledExcel } from "@/shared/lib/exportExcel";
 
 const withMockDelay = async (data) => data;
 
@@ -38,33 +39,126 @@ export const USER_DEPARTMENT_OPTIONS = [
     { value: "Ventas", label: "Ventas" },
 ];
 
+export const SYSTEM_PERMISSION_MODULES = [
+    {
+        key: "dashboard",
+        label: "Dashboard y Reportes",
+        description: "Acceso a métricas generales, gráficas ejecutivas y exportación de reportes.",
+    },
+    {
+        key: "roles",
+        label: "Roles y Permisos",
+        description: "Administración de perfiles de acceso y asignación de privilegios por módulo.",
+    },
+    {
+        key: "users",
+        label: "Usuarios",
+        description: "Gestión de cuentas de usuarios internos, estados y asignación de roles.",
+    },
+    {
+        key: "guides",
+        label: "Guías Turísticos",
+        description: "Administración del equipo de guías, certificaciones, idiomas y aprobaciones.",
+    },
+    {
+        key: "categories",
+        label: "Categorías de Tours",
+        description: "Clasificación temática del catálogo de experiencias turísticas.",
+    },
+    {
+        key: "tours",
+        label: "Tours",
+        description: "Catálogo de experiencias, rutas geográficas, paradas y costos base.",
+    },
+    {
+        key: "departures",
+        label: "Salidas de Tours",
+        description: "Programación de fechas, cupos disponibles y asignación de guías a grupos.",
+    },
+    {
+        key: "clients",
+        label: "Clientes",
+        description: "Directorio de turistas registrados, documentos e historial de viajes.",
+    },
+    {
+        key: "bookings",
+        label: "Reservas",
+        description: "Control de reservaciones grupales, participantes, estados y cancelaciones.",
+    },
+    {
+        key: "sales",
+        label: "Ventas",
+        description: "Facturación de reservas confirmadas, descuentos e impuestos.",
+    },
+    {
+        key: "payments",
+        label: "Abonos y Pagos",
+        description: "Registro de abonos parciales o totales y verificación de comprobantes.",
+    },
+    {
+        key: "settings",
+        label: "Configuración y Auditoría",
+        description: "Parámetros generales del sistema, integraciones y bitácora de seguridad.",
+    },
+];
+
 export const ALL_PERMISSIONS = [
-    { id: 1, key: "users.view", label: "Ver Usuarios" },
-    { id: 2, key: "users.create", label: "Crear Usuarios" },
-    { id: 3, key: "users.edit", label: "Editar Usuarios" },
-    { id: 4, key: "users.delete", label: "Eliminar Usuarios" },
-    { id: 5, key: "roles.view", label: "Ver Roles" },
-    { id: 6, key: "roles.create", label: "Crear Roles" },
-    { id: 7, key: "roles.edit", label: "Editar Roles" },
-    { id: 8, key: "roles.delete", label: "Eliminar Roles" },
-    { id: 9, key: "tours.view", label: "Ver Tours" },
-    { id: 10, key: "tours.create", label: "Crear Tours" },
-    { id: 11, key: "tours.edit", label: "Editar Tours" },
-    { id: 12, key: "tours.delete", label: "Eliminar Tours" },
-    { id: 13, key: "bookings.view", label: "Ver Reservas" },
-    { id: 14, key: "bookings.create", label: "Crear Reservas" },
-    { id: 15, key: "bookings.edit", label: "Editar Reservas" },
-    { id: 16, key: "bookings.delete", label: "Eliminar Reservas" },
-    { id: 17, key: "clients.view", label: "Ver Clientes" },
-    { id: 18, key: "clients.create", label: "Crear Clientes" },
-    { id: 19, key: "clients.edit", label: "Editar Clientes" },
-    { id: 20, key: "clients.delete", label: "Eliminar Clientes" },
-    { id: 21, key: "sales.view", label: "Ver Ventas" },
-    { id: 22, key: "sales.create", label: "Crear Ventas" },
-    { id: 23, key: "sales.edit", label: "Editar Ventas" },
-    { id: 24, key: "sales.delete", label: "Eliminar Ventas" },
-    { id: 25, key: "reports.view", label: "Ver Reportes" },
-    { id: 26, key: "reports.export", label: "Exportar Reportes" },
+    // 1. Dashboard y Reportes
+    { id: 101, key: "dashboard.read", moduleKey: "dashboard", moduleLabel: "Dashboard y Reportes", action: "Consultar", label: "Consultar indicadores y panel principal" },
+    { id: 102, key: "reports.export", moduleKey: "dashboard", moduleLabel: "Dashboard y Reportes", action: "Exportar", label: "Exportar reportes y estadísticas" },
+    // 2. Roles y Permisos
+    { id: 103, key: "roles.read", moduleKey: "roles", moduleLabel: "Roles y Permisos", action: "Consultar", label: "Consultar roles y matriz de permisos" },
+    { id: 104, key: "roles.create", moduleKey: "roles", moduleLabel: "Roles y Permisos", action: "Crear", label: "Crear nuevos roles personalizados" },
+    { id: 105, key: "roles.update", moduleKey: "roles", moduleLabel: "Roles y Permisos", action: "Editar", label: "Editar roles y asignar permisos" },
+    { id: 106, key: "roles.delete", moduleKey: "roles", moduleLabel: "Roles y Permisos", action: "Eliminar", label: "Eliminar o desactivar roles" },
+    // 3. Usuarios
+    { id: 107, key: "users.read", moduleKey: "users", moduleLabel: "Usuarios", action: "Consultar", label: "Consultar listado y detalle de usuarios" },
+    { id: 108, key: "users.create", moduleKey: "users", moduleLabel: "Usuarios", action: "Crear", label: "Crear nuevos usuarios del sistema" },
+    { id: 109, key: "users.update", moduleKey: "users", moduleLabel: "Usuarios", action: "Editar", label: "Editar datos y rol de usuarios" },
+    { id: 110, key: "users.deactivate", moduleKey: "users", moduleLabel: "Usuarios", action: "Desactivar / Eliminar", label: "Activar, desactivar o eliminar usuarios" },
+    // 4. Guías Turísticos
+    { id: 111, key: "guides.read", moduleKey: "guides", moduleLabel: "Guías Turísticos", action: "Consultar", label: "Consultar guías turísticos y su disponibilidad" },
+    { id: 112, key: "guides.create", moduleKey: "guides", moduleLabel: "Guías Turísticos", action: "Crear", label: "Registrar nuevos guías turísticos" },
+    { id: 113, key: "guides.update", moduleKey: "guides", moduleLabel: "Guías Turísticos", action: "Editar", label: "Editar información, idiomas y certificaciones de guías" },
+    { id: 114, key: "guides.approve", moduleKey: "guides", moduleLabel: "Guías Turísticos", action: "Aprobar / Desactivar", label: "Aprobar solicitudes de guías, activar, desactivar o eliminar" },
+    // 5. Categorías de Tours
+    { id: 115, key: "categories.read", moduleKey: "categories", moduleLabel: "Categorías de Tours", action: "Consultar", label: "Consultar categorías de tours" },
+    { id: 116, key: "categories.create", moduleKey: "categories", moduleLabel: "Categorías de Tours", action: "Crear", label: "Crear nuevas categorías de tours" },
+    { id: 117, key: "categories.update", moduleKey: "categories", moduleLabel: "Categorías de Tours", action: "Editar", label: "Editar categorías de tours" },
+    { id: 118, key: "categories.delete", moduleKey: "categories", moduleLabel: "Categorías de Tours", action: "Eliminar", label: "Eliminar o desactivar categorías de tours" },
+    // 6. Tours
+    { id: 119, key: "tours.read", moduleKey: "tours", moduleLabel: "Tours", action: "Consultar", label: "Consultar catálogo de tours, rutas y costos" },
+    { id: 120, key: "tours.create", moduleKey: "tours", moduleLabel: "Tours", action: "Crear", label: "Crear nuevos tours, paradas y estructura de precios" },
+    { id: 121, key: "tours.update", moduleKey: "tours", moduleLabel: "Tours", action: "Editar", label: "Editar tours existentes, itinerarios y tarifas" },
+    { id: 122, key: "tours.delete", moduleKey: "tours", moduleLabel: "Tours", action: "Eliminar", label: "Eliminar o inactivar tours" },
+    // 7. Salidas de Tours
+    { id: 123, key: "departures.read", moduleKey: "departures", moduleLabel: "Salidas de Tours", action: "Consultar", label: "Consultar programación de salidas y cupos" },
+    { id: 124, key: "departures.create", moduleKey: "departures", moduleLabel: "Salidas de Tours", action: "Crear", label: "Programar nuevas salidas de tours" },
+    { id: 125, key: "departures.update", moduleKey: "departures", moduleLabel: "Salidas de Tours", action: "Editar / Asignar guía", label: "Editar salidas, asignar guía y actualizar estado operativo" },
+    { id: 126, key: "departures.delete", moduleKey: "departures", moduleLabel: "Salidas de Tours", action: "Cancelar / Eliminar", label: "Cancelar o eliminar salidas programadas" },
+    // 8. Clientes
+    { id: 127, key: "clients.read", moduleKey: "clients", moduleLabel: "Clientes", action: "Consultar", label: "Consultar directorio e historial de clientes" },
+    { id: 128, key: "clients.create", moduleKey: "clients", moduleLabel: "Clientes", action: "Crear", label: "Registrar nuevos clientes" },
+    { id: 129, key: "clients.update", moduleKey: "clients", moduleLabel: "Clientes", action: "Editar", label: "Actualizar datos de clientes" },
+    { id: 130, key: "clients.delete", moduleKey: "clients", moduleLabel: "Clientes", action: "Eliminar", label: "Eliminar o desactivar clientes" },
+    // 9. Reservas
+    { id: 131, key: "bookings.read", moduleKey: "bookings", moduleLabel: "Reservas", action: "Consultar", label: "Consultar reservas y participantes" },
+    { id: 132, key: "bookings.create", moduleKey: "bookings", moduleLabel: "Reservas", action: "Crear", label: "Crear nuevas reservas y registrar participantes" },
+    { id: 133, key: "bookings.update", moduleKey: "bookings", moduleLabel: "Reservas", action: "Editar", label: "Modificar reservas, cupos y asistencia" },
+    { id: 134, key: "bookings.cancel", moduleKey: "bookings", moduleLabel: "Reservas", action: "Cancelar / Eliminar", label: "Cancelar o eliminar reservas" },
+    // 10. Ventas
+    { id: 135, key: "sales.read", moduleKey: "sales", moduleLabel: "Ventas", action: "Consultar", label: "Consultar ventas y facturación" },
+    { id: 136, key: "sales.create", moduleKey: "sales", moduleLabel: "Ventas", action: "Crear", label: "Registrar nuevas ventas" },
+    { id: 137, key: "sales.update", moduleKey: "sales", moduleLabel: "Ventas", action: "Editar", label: "Actualizar ventas registradas" },
+    { id: 138, key: "sales.void", moduleKey: "sales", moduleLabel: "Ventas", action: "Anular / Eliminar", label: "Anular o eliminar ventas" },
+    // 11. Abonos y Pagos
+    { id: 139, key: "payments.read", moduleKey: "payments", moduleLabel: "Abonos y Pagos", action: "Consultar", label: "Consultar abonos, pagos y comprobantes" },
+    { id: 140, key: "payments.create", moduleKey: "payments", moduleLabel: "Abonos y Pagos", action: "Crear", label: "Registrar nuevos abonos y subir comprobantes" },
+    { id: 141, key: "payments.update", moduleKey: "payments", moduleLabel: "Abonos y Pagos", action: "Editar", label: "Editar abonos registrados" },
+    { id: 142, key: "payments.delete", moduleKey: "payments", moduleLabel: "Abonos y Pagos", action: "Anular / Eliminar", label: "Eliminar o anular abonos" },
+    // 12. Configuración y Auditoría
+    { id: 143, key: "settings.read", moduleKey: "settings", moduleLabel: "Configuración y Auditoría", action: "Consultar", label: "Consultar configuración, perfil y bitácora de auditoría" },
+    { id: 144, key: "settings.update", moduleKey: "settings", moduleLabel: "Configuración y Auditoría", action: "Editar", label: "Modificar parámetros del sistema, facturación e integraciones" },
 ];
 
 const ROLE_NAMES_BY_ID = {
@@ -80,7 +174,7 @@ export const mockUsers = [
     { id: 4, nombre: "Ana", apellido: "Martínez", correo: "ana@ejemplo.com", telefono: "+57 303 456 7890", rolIds: [2], estado: "ACTIVO", creado_en: "2024-04-05", ultimo_login: "2026-06-03 08:45", cargo: "Guía", departamento: "Operaciones", direccion: "Medellín, Colombia", roles: [{ id: 2, nombre: "Guía" }] },
     { id: 5, nombre: "Luis", apellido: "Sánchez", correo: "luis@ejemplo.com", telefono: "+57 304 567 8901", rolIds: [1], estado: "ACTIVO", creado_en: "2024-05-12", ultimo_login: "2026-06-03 11:00", cargo: "Administrador de Sistemas", departamento: "Administración", direccion: "Medellín, Colombia", roles: [{ id: 1, nombre: "Administrador" }] },
     { id: 6, nombre: "Patricia", apellido: "López", correo: "patricia@ejemplo.com", telefono: "+57 305 678 9012", rolIds: [3], estado: "ACTIVO", creado_en: "2024-06-18", ultimo_login: "2026-06-02 16:30", cargo: "Turista", departamento: "Experiencias", direccion: "Medellín, Colombia", roles: [{ id: 3, nombre: "Turista" }] },
-    { id: 7, nombre: "Roberto", apellido: "Díaz", correo: "roberto@ejemplo.com", telefono: "+57 306 789 0123", rolIds: [2, 3], estado: "ACTIVO", creado_en: "2024-07-22", ultimo_login: "2026-06-01 12:00", cargo: "Guía / Turista", departamento: "Operaciones", direccion: "Medellín, Colombia", roles: [{ id: 2, nombre: "Guía" }, { id: 3, nombre: "Turista" }] },
+    { id: 7, nombre: "Roberto", apellido: "Díaz", correo: "roberto@ejemplo.com", telefono: "+57 306 789 0123", rolIds: [2], estado: "ACTIVO", creado_en: "2024-07-22", ultimo_login: "2026-06-01 12:00", cargo: "Guía", departamento: "Operaciones", direccion: "Medellín, Colombia", roles: [{ id: 2, nombre: "Guía" }] },
     { id: 8, nombre: "Sandra", apellido: "Torres", correo: "sandra@ejemplo.com", telefono: "+57 307 890 1234", rolIds: [3], estado: "BLOQUEADO", creado_en: "2024-08-30", ultimo_login: "2026-05-20 09:00", cargo: "Turista", departamento: "Experiencias", direccion: "Medellín, Colombia", roles: [{ id: 3, nombre: "Turista" }] },
 ];
 
@@ -115,10 +209,12 @@ export const mockRoles = [
 ];
 
 export const emptyUserForm = {
+    tipo_documento: "CC",
     cedula: "",
     firstName: "",
     lastName: "",
     correo: "",
+    password: "",
     telefono: "",
     rolId: "",
     estado: "ACTIVO",
@@ -141,22 +237,57 @@ function mapUserRoles(roles) {
     }));
 }
 
+function resolveSingleUserRoleIds(payload, { required = false } = {}) {
+    const rawArr = payload?.rol_ids ?? payload?.rolIds;
+    const rawSingle = payload?.rolId ?? payload?.rol_id;
+    const hasRoleInput = rawArr !== undefined || (rawSingle !== undefined && rawSingle !== "");
+    if (!hasRoleInput) {
+        if (required) {
+            throw new Error("Debes seleccionar exactamente un rol para el usuario.");
+        }
+        return undefined;
+    }
+    const collected = [];
+    if (Array.isArray(rawArr)) {
+        for (const id of rawArr) {
+            const num = Number(id);
+            if (Number.isInteger(num) && num > 0) collected.push(num);
+        }
+    }
+    if (rawSingle !== undefined && rawSingle !== null && rawSingle !== "") {
+        const num = Number(rawSingle);
+        if (Number.isInteger(num) && num > 0) collected.push(num);
+    }
+    const uniqueIds = Array.from(new Set(collected));
+    if (uniqueIds.length > 1) {
+        throw new Error("Un usuario solo puede tener un único rol asignado a la vez.");
+    }
+    if (uniqueIds.length === 0) {
+        throw new Error("Debes seleccionar un rol válido para el usuario.");
+    }
+    return [uniqueIds[0]];
+}
+
 function normalizeUserFromDb(u) {
+    const rawRolIds = (u.rol_ids ?? u.rolIds ?? []).slice(0, 1);
+    const rawRoles = mapUserRoles(u.roles ?? u.roles_data ?? []).slice(0, 1);
     return {
         id: u.id ?? u.id_usuario,
+        tipo_documento: u.tipo_documento ?? "CC",
         cedula: u.cedula ?? "",
         nombre: u.nombre ?? u.firstName ?? "",
         apellido: u.apellido ?? u.lastName ?? "",
         correo: u.correo ?? u.email ?? "",
         telefono: u.telefono ?? u.phone ?? "",
-        rolIds: u.rol_ids ?? u.rolIds ?? [],
+        rolIds: rawRolIds,
         estado: u.estado ?? u.status ?? "ACTIVO",
         cargo: u.cargo ?? "",
         departamento: u.departamento ?? "",
         direccion: u.direccion ?? u.address ?? "",
         creado_en: u.creado_en ?? u.createdAt ?? new Date().toISOString().split("T")[0],
         ultimo_login: u.ultimo_login ?? u.lastLogin ?? null,
-        roles: mapUserRoles(u.roles ?? u.roles_data ?? []),
+        es_admin_principal: Boolean(u.es_admin_principal),
+        roles: rawRoles,
     };
 }
 
@@ -179,14 +310,32 @@ function getPermissionKeysByIds(ids) {
         .filter(Boolean);
 }
 
-export async function refreshPermissionCatalog() {
-    if (!isApiConfigured) return;
+let permissionCatalogLoaded = false;
+
+export async function refreshPermissionCatalog(force = false) {
+    if (!isApiConfigured) return ALL_PERMISSIONS;
+    if (permissionCatalogLoaded && !force) return ALL_PERMISSIONS;
     const permissions = await api.get("/permissions");
-    ALL_PERMISSIONS.splice(0, ALL_PERMISSIONS.length, ...permissions.map((permission) => ({
-        id: Number(permission.id_permiso ?? permission.id),
-        key: permission.nombre.toLowerCase(),
-        label: permission.descripcion || permission.nombre,
-    })));
+    const mapped = permissions.map((permission) => {
+        const key = String(permission.nombre || "").toLowerCase();
+        const prefix = key.split(".")[0];
+        const modMeta =
+            SYSTEM_PERMISSION_MODULES.find((m) => m.key === (permission.modulo || prefix)) ||
+            SYSTEM_PERMISSION_MODULES.find((m) => m.key === "dashboard");
+        return {
+            id: Number(permission.id_permiso ?? permission.id),
+            key,
+            moduleKey: permission.modulo || modMeta?.key || "general",
+            moduleLabel: permission.modulo_label || modMeta?.label || "General",
+            action: permission.accion || "Permiso",
+            label: permission.descripcion || permission.nombre,
+        };
+    });
+    if (mapped.length > 0) {
+        ALL_PERMISSIONS.splice(0, ALL_PERMISSIONS.length, ...mapped);
+        permissionCatalogLoaded = true;
+    }
+    return ALL_PERMISSIONS;
 }
 
 export const userServices = {
@@ -241,27 +390,25 @@ export const userServices = {
     },
 
     exportCSV(users) {
-        const headers = ["ID", "Nombre", "Apellido", "Email", "Teléfono", "Roles", "Estado", "Área de trabajo", "Fecha Creación"];
-        const csv = [
-            headers.join(","),
-            ...users.map((user) => [
-                user.id,
-                user.nombre ?? user.firstName ?? "",
-                user.apellido ?? user.lastName ?? "",
-                user.correo ?? user.email ?? "",
-                user.telefono ?? user.phone ?? "",
-                userServices.getRolesLabel(user),
-                user.estado ?? user.status ?? "",
-                user.departamento ?? user.department ?? "",
-                user.creado_en ?? user.createdAt ?? "",
-            ].join(",")),
-        ].join("\n");
-        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `usuarios-${new Date().toISOString().split("T")[0]}.csv`;
-        a.click();
+        const headers = ["ID", "Nombre", "Apellido", "Correo Electrónico", "Teléfono", "Rol", "Estado", "Área de Trabajo", "Fecha Creación"];
+        const rows = users.map((user) => [
+            Number(user.id ?? 0),
+            user.nombre ?? user.firstName ?? "",
+            user.apellido ?? user.lastName ?? "",
+            user.correo ?? user.email ?? "",
+            user.telefono ?? user.phone ?? "",
+            userServices.getRolesLabel(user),
+            user.estado ?? user.status ?? "",
+            user.departamento ?? user.department ?? "",
+            user.creado_en ?? user.createdAt ?? "",
+        ]);
+        exportStyledExcel({
+            filename: "usuarios",
+            sheetName: "Usuarios",
+            title: "Listado de Usuarios",
+            headers,
+            rows,
+        });
     },
 
     async getUsers() {
@@ -280,18 +427,22 @@ export const userServices = {
     },
 
     async createUser(payload) {
-        const { rol_ids, password, ...userData } = payload;
+        const { rol_ids, password, principalAdminPassword, ...userData } = payload;
+        const singleRoleIds = resolveSingleUserRoleIds(payload, { required: true });
         if (isApiConfigured) {
             const created = await api.post("/users", {
+                tipo_documento: userData.tipo_documento,
                 cedula: userData.cedula,
                 nombre: userData.nombre ?? userData.firstName,
                 apellido: userData.apellido ?? userData.lastName,
                 correo: userData.correo,
+                ...(password ? { password } : {}),
+                ...(principalAdminPassword ? { principalAdminPassword } : {}),
                 telefono: userData.telefono,
                 estado: userData.estado,
                 cargo: userData.cargo,
                 departamento: userData.departamento,
-                rol_ids: rol_ids ?? payload.rolIds ?? (payload.rolId ? [payload.rolId] : []),
+                rol_ids: singleRoleIds,
             });
             return normalizeUserFromDb({ ...created, id: created.id_usuario, creado_en: created.fecha_creacion, roles: (created.roles || []).map((nombre, index) => ({ id: created.rol_ids?.[index], nombre })) });
         }
@@ -312,26 +463,30 @@ export const userServices = {
             ...cleanUserData,
             creado_en: new Date().toISOString().split("T")[0],
             ultimo_login: null,
-            rol_ids,
-            roles: rol_ids.map((id) => ({ id, nombre: ROLE_NAMES_BY_ID[id] || "Rol" })),
+            rol_ids: singleRoleIds,
+            roles: singleRoleIds.map((id) => ({ id, nombre: ROLE_NAMES_BY_ID[id] || "Rol" })),
         });
         mockUsers.push(newUser);
         return newUser;
     },
 
     async updateUser(userId, payload) {
-        const { rol_ids, password, ...userData } = payload;
+        const { rol_ids, password, principalAdminPassword, ...userData } = payload;
+        const singleRoleIds = resolveSingleUserRoleIds(payload, { required: false });
         if (isApiConfigured) {
             const updated = await api.put(`/users/${userId}`, {
+                tipo_documento: userData.tipo_documento,
                 cedula: userData.cedula,
                 nombre: userData.nombre ?? userData.firstName,
                 apellido: userData.apellido ?? userData.lastName,
                 correo: userData.correo,
+                ...(password ? { password } : {}),
+                ...(principalAdminPassword ? { principalAdminPassword } : {}),
                 telefono: userData.telefono,
                 estado: userData.estado,
                 cargo: userData.cargo,
                 departamento: userData.departamento,
-                rol_ids: rol_ids ?? payload.rolIds ?? (payload.rolId ? [payload.rolId] : undefined),
+                ...(singleRoleIds ? { rol_ids: singleRoleIds } : {}),
             });
             return normalizeUserFromDb({ ...updated, id: updated.id_usuario, creado_en: updated.fecha_creacion, roles: (updated.roles || []).map((nombre, index) => ({ id: updated.rol_ids?.[index], nombre })) });
         }
@@ -350,11 +505,12 @@ export const userServices = {
         }
         const idx = mockUsers.findIndex((u) => u.id === userId);
         if (idx < 0) throw new Error("Usuario no encontrado");
+        const nextRoleIds = singleRoleIds ?? mockUsers[idx].rolIds.slice(0, 1);
         const updated = normalizeUserFromDb({
             ...mockUsers[idx],
             ...cleanUserData,
-            rol_ids: rol_ids ?? mockUsers[idx].rolIds,
-            roles: (rol_ids ?? mockUsers[idx].rolIds).map((id) => ({ id, nombre: ROLE_NAMES_BY_ID[id] || "Rol" })),
+            rol_ids: nextRoleIds,
+            roles: nextRoleIds.map((id) => ({ id, nombre: ROLE_NAMES_BY_ID[id] || "Rol" })),
         });
         mockUsers[idx] = updated;
         return updated;
@@ -362,27 +518,29 @@ export const userServices = {
 
     async deleteUser(userId) {
         if (isApiConfigured) {
-            await api.delete(`/users/${userId}`);
-            return true;
+            return api.delete(`/users/${userId}`);
         }
         const idx = mockUsers.findIndex((u) => u.id === userId);
         if (idx < 0) throw new Error("Usuario no encontrado");
         mockUsers.splice(idx, 1);
-        return true;
+        return { action: "deleted" };
     },
 
-    async toggleUserStatus(userId) {
+    async toggleUserStatus(userId, explicitEstado = null) {
         if (isApiConfigured) {
-            const user = (await api.get("/users")).find((item) => Number(item.id_usuario) === Number(userId));
-            if (!user) throw new Error("Usuario no encontrado");
-            const nextEstado = user.estado === "ACTIVO" ? "INACTIVO" : "ACTIVO";
+            let nextEstado = explicitEstado;
+            if (!nextEstado) {
+                const user = (await api.get("/users")).find((item) => Number(item.id_usuario) === Number(userId));
+                if (!user) throw new Error("Usuario no encontrado");
+                nextEstado = user.estado === "ACTIVO" ? "INACTIVO" : "ACTIVO";
+            }
             await api.put(`/users/${userId}`, { estado: nextEstado });
             return nextEstado;
         }
         const user = mockUsers.find((u) => u.id === userId);
         if (!user) throw new Error("Usuario no encontrado");
         const current = user.estado ?? user.status ?? "ACTIVO";
-        const next = current === "ACTIVO" || current === "active" ? "INACTIVO" : "ACTIVO";
+        const next = explicitEstado || (current === "ACTIVO" || current === "active" ? "INACTIVO" : "ACTIVO");
         user.estado = next;
         if (user.status) delete user.status;
         return next;
@@ -449,13 +607,12 @@ export const userServices = {
 
     async deleteRole(roleId) {
         if (isApiConfigured) {
-            await api.delete(`/roles/${roleId}`);
-            return true;
+            return api.delete(`/roles/${roleId}`);
         }
         const idx = mockRoles.findIndex((r) => r.id === roleId);
         if (idx < 0) throw new Error("Rol no encontrado");
         mockRoles.splice(idx, 1);
-        return true;
+        return { action: "deleted" };
     },
 
     async toggleRoleActivo(roleId) {

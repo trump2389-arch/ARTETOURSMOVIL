@@ -75,113 +75,47 @@ export function ClientsGrid({ clients, onDetail }) {
     );
 }
 
-function DetailItem({ label, value }) {
-    return (
-        <div className="rounded-lg border bg-muted/20 p-3">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className="mt-0.5 text-sm font-medium break-words">{value || "—"}</div>
-        </div>
-    );
-}
-
 export function ClientDetailDialog({ open, onOpenChange, client }) {
     if (!client) return null;
     const fullName = client.name || client.nombre || "Cliente";
     const ubicacion = [client.ciudad_residencia, client.pais_residencia].filter(Boolean).join(", ");
+    const documento = client.numero_documento
+        ? `${client.tipo_documento || "DOC"} · ${client.numero_documento}`
+        : "Sin documento";
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[680px] max-h-[88vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[540px] max-h-[85vh] overflow-y-auto">
                 <DialogHeader>
-                    <div className="flex items-center justify-between pr-4">
-                        <div className="flex items-center gap-3">
-                            <Avatar className="h-12 w-12">
-                                <AvatarFallback className="bg-primary text-primary-foreground text-base font-semibold">
-                                    {clientServices.initials(fullName)}
-                                </AvatarFallback>
-                            </Avatar>
-                            <div>
-                                <DialogTitle className="text-lg">{fullName}</DialogTitle>
-                                <DialogDescription>
-                                    Cliente #{client.id_turista ?? client.id} · Registrado el {client.registrationDate || client.fecha_registro || "—"}
-                                </DialogDescription>
-                            </div>
-                        </div>
-                        <StatusBadge status={client.estado ?? client.status} map={clientStatusMap} />
-                    </div>
+                    <DialogTitle>Detalle del Cliente</DialogTitle>
+                    <DialogDescription>Información en texto de {fullName}</DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-4 py-2">
-                    <div>
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-                            Identificación y Contacto
-                        </h4>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                            <DetailItem
-                                label="Documento"
-                                value={
-                                    client.numero_documento
-                                        ? `${client.tipo_documento || "DOC"} · ${client.numero_documento}`
-                                        : "Sin documento"
-                                }
-                            />
-                            <DetailItem label="Correo electrónico" value={client.email || client.correo} />
-                            <DetailItem label="Teléfono" value={client.phone || client.telefono} />
-                            <DetailItem label="Fecha de nacimiento" value={client.fecha_nacimiento} />
-                            <DetailItem label="Género" value={client.genero} />
-                            <DetailItem label="Nacionalidad" value={client.nacionalidad || client.nationality} />
-                        </div>
-                    </div>
-
-                    <div>
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
-                            <MapPin className="h-3.5 w-3.5" /> Ubicación y Residencia
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <DetailItem label="Ciudad y país de residencia" value={ubicacion} />
-                            <DetailItem label="Dirección" value={client.direccion} />
-                        </div>
-                    </div>
-
-                    <div>
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
-                            <ShieldAlert className="h-3.5 w-3.5" /> Contacto de Emergencia
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <DetailItem label="Nombre" value={client.contacto_emergencia_nombre} />
-                            <DetailItem label="Teléfono" value={client.contacto_emergencia_telefono} />
-                            <DetailItem label="Parentesco" value={client.contacto_emergencia_parentesco} />
-                        </div>
-                    </div>
-
-                    {(client.preferencias || client.observaciones) && (
-                        <div>
-                            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
-                                <FileText className="h-3.5 w-3.5" /> Preferencias y Observaciones
-                            </h4>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <DetailItem label="Preferencias del cliente" value={client.preferencias} />
-                                <DetailItem label="Observaciones internas" value={client.observaciones} />
-                            </div>
-                        </div>
-                    )}
-
-                    <div>
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-                            Resumen de Actividad
-                        </h4>
-                        <div className="grid grid-cols-3 gap-3">
-                            <DetailItem label="Reservas realizadas" value={`${Number(client.bookings ?? 0)} reservas`} />
-                            <DetailItem
-                                label="Gasto total acumulado"
-                                value={`$${Number(client.totalSpent ?? 0).toLocaleString("es-CO")} COP`}
-                            />
-                            <DetailItem label="Última reserva" value={client.lastBooking || client.ultima_reserva || "Sin reservas"} />
-                        </div>
-                    </div>
+                <div className="space-y-2.5 py-3 text-sm leading-relaxed">
+                    <p><span className="font-semibold">ID Cliente:</span> #{client.id_turista ?? client.id}</p>
+                    <p><span className="font-semibold">Nombre completo:</span> {fullName}</p>
+                    <p><span className="font-semibold">Estado:</span> {client.estado ?? client.status ?? "—"}</p>
+                    <p><span className="font-semibold">Fecha de registro:</span> {client.registrationDate || client.fecha_registro || "—"}</p>
+                    <p><span className="font-semibold">Documento:</span> {documento}</p>
+                    <p><span className="font-semibold">Correo electrónico:</span> {client.email || client.correo || "—"}</p>
+                    <p><span className="font-semibold">Teléfono:</span> {client.phone || client.telefono || "—"}</p>
+                    <p><span className="font-semibold">Fecha de nacimiento:</span> {client.fecha_nacimiento || "—"}</p>
+                    <p><span className="font-semibold">Género:</span> {client.genero || "—"}</p>
+                    <p><span className="font-semibold">Nacionalidad:</span> {client.nacionalidad || client.nationality || "—"}</p>
+                    <p><span className="font-semibold">Ciudad y país de residencia:</span> {ubicacion || "—"}</p>
+                    <p><span className="font-semibold">Dirección:</span> {client.direccion || "—"}</p>
+                    <p><span className="font-semibold">Contacto de emergencia:</span> {[client.contacto_emergencia_nombre, client.contacto_emergencia_parentesco && `(${client.contacto_emergencia_parentesco})`, client.contacto_emergencia_telefono].filter(Boolean).join(" ") || "—"}</p>
+                    {client.preferencias && <p><span className="font-semibold">Preferencias:</span> {client.preferencias}</p>}
+                    {client.observaciones && <p><span className="font-semibold">Observaciones:</span> {client.observaciones}</p>}
+                    <p><span className="font-semibold">Reservas realizadas:</span> {Number(client.bookings ?? 0)} reservas</p>
+                    <p><span className="font-semibold">Gasto total acumulado:</span> ${Number(client.totalSpent ?? 0).toLocaleString("es-CO")} COP</p>
+                    <p><span className="font-semibold">Última reserva:</span> {client.lastBooking || client.ultima_reserva || "Sin reservas"}</p>
                 </div>
 
                 <DialogFooter>
-                    <Button onClick={() => onOpenChange(false)}>Cerrar</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                        Cerrar
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

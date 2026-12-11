@@ -1,4 +1,5 @@
 import { api, clearApiSession, isApiConfigured } from "@/shared/lib/api";
+import { getHomeRouteForRole, normalizeUserRole } from "@/features/admin/layout/layoutServices";
 
 function requireApiConfig() {
   if (!isApiConfigured) {
@@ -10,43 +11,31 @@ export const authServices = {
   logout: async () => {
     clearApiSession();
     window.localStorage.removeItem("artetours_active_role");
-    window.location.assign("/login");
+    window.location.replace("/");
   },
 
-  login: async ({ correo, password, redirectTo = "/dashboard", preferredRole = null }) => {
+  login: async ({ correo, password, redirectTo = null }) => {
     requireApiConfig();
     const data = await api.post("/auth/login", { email: correo, password });
     const session = data?.session;
     if (!session?.access_token || !data?.user) {
       throw new Error("El inicio de sesión no devolvió una sesión válida.");
     }
-    const userToStore = preferredRole
-      ? { ...data.user, roles: [preferredRole] }
-      : data.user;
+    window.localStorage.removeItem("artetours_active_role");
     window.localStorage.setItem("artetours_access_token", session.access_token);
-    window.localStorage.setItem("artetours_user", JSON.stringify(userToStore));
-    if (preferredRole) {
-      window.localStorage.setItem("artetours_active_role", preferredRole);
-    } else {
-      window.localStorage.removeItem("artetours_active_role");
-    }
-    window.location.href = redirectTo;
-    return data;
-  },
-
-  quickLoginByRole: async (roleName, redirectTo = "/dashboard") => {
-    requireApiConfig();
-    const data = await api.post("/auth/quick-role", { role: roleName });
-    const session = data?.session;
-    if (!session?.access_token || !data?.user) {
-      throw new Error("No se pudo iniciar sesión con el rol seleccionado.");
-    }
-    const normalizedRole = String(roleName || "ADMINISTRADOR").toUpperCase();
-    const userWithRole = { ...data.user, roles: [normalizedRole] };
-    window.localStorage.setItem("artetours_access_token", session.access_token);
-    window.localStorage.setItem("artetours_user", JSON.stringify(userWithRole));
-    window.localStorage.setItem("artetours_active_role", normalizedRole);
-    window.location.href = redirectTo;
+    window.localStorage.setItem("artetours_user", JSON.stringify(data.user));
+    const resolvedRole = normalizeUserRole(data.user);
+    const homeRoute = getHomeRouteForRole(data.user);
+    const isAdminOnlyPath = redirectTo && (redirectTo.startsWith("/dashboard") || redirectTo.startsWith("/admin"));
+    const isGuideOnlyPath = redirectTo && redirectTo.startsWith("/guia");
+    const isTouristOnlyPath = redirectTo && redirectTo.startsWith("/turista");
+    const isCustomRole = !["ADMINISTRADOR", "GUIA", "TURISTA"].includes(resolvedRole);
+    const roleMatchesRedirect =
+      ((resolvedRole === "ADMINISTRADOR" || isCustomRole) && isAdminOnlyPath) ||
+      (resolvedRole === "GUIA" && isGuideOnlyPath) ||
+      (resolvedRole === "TURISTA" && isTouristOnlyPath);
+    const targetRoute = redirectTo && roleMatchesRedirect ? redirectTo : homeRoute;
+    window.location.href = targetRoute;
     return data;
   },
 
@@ -60,20 +49,37 @@ export const authServices = {
         apellido: payload.usuario.apellido,
         telefono: payload.usuario.telefono,
         estado: "ACTIVO",
-        rol: payload.usuario.rol,
-        turista: {
-          ...payload.turista,
-          fecha_nacimiento: payload.turista.fecha_nacimiento || null,
-        },
+        rol: payload.usuario.rol || "TURISTA",
+        turista: payload.turista
+          ? {
+              ...payload.turista,
+              fecha_nacimiento: payload.turista.fecha_nacimiento || null,
+            }
+          : undefined,
+        guia: payload.guia
+          ? {
+              ...payload.guia,
+              fecha_nacimiento: payload.guia.fecha_nacimiento || null,
+            }
+          : undefined,
       },
     });
-    window.location.href = "/login";
     return data;
   },
 
   forgotPassword: async (email) => {
     requireApiConfig();
-    return api.post("/auth/forgot-password", { email });
+    return api.post("/auth/forgot-password", { email: String(email || "").trim().toLowerCase() });
+  },
+
+  validateResetToken: async (token) => {
+    requireApiConfig();
+    return api.get(`/auth/reset-password/validate?token=${encodeURIComponent(token)}`);
+  },
+
+  confirmResetPassword: async ({ token, newPassword }) => {
+    requireApiConfig();
+    return api.post("/auth/reset-password", { token, newPassword });
   },
 
   validatePasswordStrength: (password) => {

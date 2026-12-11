@@ -42,10 +42,9 @@ export function AuthProvider({ children }) {
     }
 
     api.get("/auth/me").then((user) => {
-      const forcedRole = window.localStorage.getItem("artetours_active_role");
-      const mergedUser = forcedRole ? { ...user, roles: [forcedRole] } : user;
-      window.localStorage.setItem("artetours_user", JSON.stringify(mergedUser));
-      if (active) setState({ status: "authenticated", session: { access_token: accessToken }, user: mergedUser, error: null });
+      window.localStorage.removeItem("artetours_active_role");
+      window.localStorage.setItem("artetours_user", JSON.stringify(user));
+      if (active) setState({ status: "authenticated", session: { access_token: accessToken }, user, error: null });
     }).catch((error) => {
       window.localStorage.removeItem("artetours_access_token");
       window.localStorage.removeItem("artetours_user");

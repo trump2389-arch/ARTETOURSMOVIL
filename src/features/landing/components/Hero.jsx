@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 const CAROUSEL_SLIDES = [
     {
@@ -35,9 +36,9 @@ export function Hero({ slide, setSlide, prev, next }) {
             {CAROUSEL_SLIDES[slide].title}
           </h1>
           <p className="text-lg text-white/85 mb-8 drop-shadow-md">{CAROUSEL_SLIDES[slide].sub}</p>
-          <a href="#tours" className="inline-flex items-center gap-2 px-8 py-4 text-white font-semibold rounded-2xl text-lg shadow-xl transition-all duration-200 hover:scale-105" style={{ background: "#FF7A00" }}>
+          <Link to="/tours" className="inline-flex items-center gap-2 px-8 py-4 text-white font-semibold rounded-2xl text-lg shadow-xl transition-all duration-200 hover:scale-105" style={{ background: "#FF7A00" }}>
             Ver tours disponibles <ArrowRight className="w-5 h-5"/>
-          </a>
+          </Link>
         </div>
       </div>
 

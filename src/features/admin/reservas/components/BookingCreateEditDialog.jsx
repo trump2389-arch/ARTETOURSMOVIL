@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2, User, Crown, Info } from "lucide-react";
+import { Plus, Trash2, User, Crown, Info, Pencil, Check, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { Input } from "@/shared/components/ui/input";
@@ -14,9 +14,17 @@ import { Badge } from "@/shared/components/ui/badge";
 import { Separator } from "@/shared/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/components/ui/collapsible";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/shared/components/ui/form";
+import { FormStepIndicator } from "@/shared/components/ui/form-step-indicator";
 import { TIPO_DOCUMENTO_OPTIONS, ESTADO_RESERVA_OPTIONS } from "@/shared/constants/dbEnums";
 import { NATIONALITY_OPTIONS, TURISTA_OPTIONS, SALIDA_OPTIONS, emptyParticipanteForm } from "../bookingServices";
 import { reservaSchema } from "../validations/bookingValidation";
+
+const BOOKING_STEPS = [
+  "Turista y salida",
+  "Personas y precios",
+  "Participantes",
+  "Estado y notas",
+];
 
 function SectionTitle({ title, subtitle }) {
   return (
@@ -97,9 +105,36 @@ function getInfantFeeCop(adultUnitPrice) {
   return Math.min(pu, INFANT_MIN_FEE_COP);
 }
 
-export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormData, onSubmit, isEdit = false }) {
+function buildTitularParticipant(turista, existingId) {
+  const birthDate = turista?.fecha_nacimiento ? String(turista.fecha_nacimiento).slice(0, 10) : "";
+  const computedAge = birthDate ? calculateAge(birthDate) : null;
+  let nombre = String(turista?.nombre ?? "").trim();
+  let apellido = String(turista?.apellido ?? "").trim();
+  if (!nombre && !apellido && turista?.label) {
+    const parts = String(turista.label).trim().split(/\s+/);
+    nombre = parts[0] || "";
+    apellido = parts.slice(1).join(" ");
+  }
+  return {
+    ...emptyParticipanteForm,
+    __id: existingId ?? Date.now(),
+    tipo_documento: turista?.tipo_documento || "CC",
+    numero_documento: turista?.numero_documento || "",
+    nombres: nombre,
+    apellidos: apellido,
+    fecha_nacimiento: birthDate,
+    edad: computedAge != null ? computedAge : "",
+    nacionalidad: turista?.nacionalidad || "",
+    es_titular: true,
+    __autoTitular: true,
+  };
+}
+
+export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormData, onSubmit, isEdit = false, existingBookings = [], editingBookingId = null }) {
+  const [currentStep, setCurrentStep] = useState(0);
   const [participantes, setParticipantes] = useState([]);
-  const [participantesOpen, setParticipantesOpen] = useState(false);
+  const [participantesOpen, setParticipantesOpen] = useState(true);
+  const [editingTitularData, setEditingTitularData] = useState(false);
   const [discountPercentage, setDiscountPercentage] = useState(0);
   const [discountError, setDiscountError] = useState("");
 
@@ -131,8 +166,11 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
           }))
         : [];
       setParticipantes(initial);
+      setParticipantesOpen(true);
+      setEditingTitularData(false);
       setDiscountPercentage(percentage);
       setDiscountError("");
+      setCurrentStep(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -196,24 +234,76 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
   const expectedPassengers = Number(cantidadAdultos ?? 0) + Number(cantidadNinos ?? 0);
   const hasAgeLimit = salidaActual?.edad_minima != null || salidaActual?.edad_maxima != null;
 
+  const turistaActual = useMemo(
+    () => TURISTA_OPTIONS.find((t) => String(t.value) === String(idTurista)),
+    [idTurista]
+  );
+
+  // Autocompletar automáticamente el primer participante (#1) con los datos del turista titular seleccionado
+  useEffect(() => {
+    if (!open || isEdit || !turistaActual) return;
+    setEditingTitularData(false);
+    setParticipantes((current) => {
+      if (current.length === 0) {
+        return [buildTitularParticipant(turistaActual)];
+      }
+      const first = current[0];
+      const isBlank =
+        !String(first?.nombres ?? "").trim() &&
+        !String(first?.apellidos ?? "").trim() &&
+        !String(first?.numero_documento ?? "").trim();
+      if (first?.__autoTitular || isBlank) {
+        return [
+          buildTitularParticipant(turistaActual, first?.__id),
+          ...current.slice(1).map((p) => ({ ...p, es_titular: false })),
+        ];
+      }
+      return current;
+    });
+  }, [open, isEdit, turistaActual]);
+
   useEffect(() => {
     if (!open || !hasAgeLimit) return;
     setParticipantes((current) => {
       if (current.length >= expectedPassengers) return current;
       const missingCount = expectedPassengers - current.length;
-      const newParticipants = Array.from({ length: missingCount }, (_, index) => ({
-        ...emptyParticipanteForm,
-        __id: Date.now() + index,
-      }));
+      const newParticipants = Array.from({ length: missingCount }, (_, index) => {
+        if (current.length === 0 && index === 0 && !isEdit && turistaActual) {
+          return buildTitularParticipant(turistaActual, Date.now() + index);
+        }
+        return {
+          ...emptyParticipanteForm,
+          __id: Date.now() + index,
+        };
+      });
       return [...current, ...newParticipants];
     });
     setParticipantesOpen(true);
-  }, [open, hasAgeLimit, expectedPassengers]);
+  }, [open, hasAgeLimit, expectedPassengers, isEdit, turistaActual]);
 
-  const turistaActual = useMemo(
-    () => TURISTA_OPTIONS.find((t) => String(t.value) === String(idTurista)),
-    [idTurista]
-  );
+  const duplicateBooking = useMemo(() => {
+    if (!idTurista || !idSalida || estado === "CANCELADA" || !Array.isArray(existingBookings)) return null;
+    return (
+      existingBookings.find((b) => {
+        const bId = b.id_reserva ?? b.id;
+        if (editingBookingId != null && Number(bId) === Number(editingBookingId)) return false;
+        if ((b.estado ?? b.status) === "CANCELADA") return false;
+        if (Number(b.id_turista) !== Number(idTurista)) return false;
+        if (Number(b.id_salida) === Number(idSalida)) return true;
+        if (
+          salidaActual?.fecha &&
+          (b.salida_fecha ?? b.date) === salidaActual.fecha &&
+          ((salidaActual.id_tour != null && b.salida_id_tour != null && Number(b.salida_id_tour) === Number(salidaActual.id_tour)) ||
+            (salidaActual.tourNombre &&
+              (b.salida_tour_nombre ?? b.tour) &&
+              String(b.salida_tour_nombre ?? b.tour).toLowerCase() === String(salidaActual.tourNombre).toLowerCase()))
+        ) {
+          return true;
+        }
+        return false;
+      }) ?? null
+    );
+  }, [idTurista, idSalida, estado, existingBookings, editingBookingId, salidaActual]);
 
   const agregarParticipante = () => {
     setParticipantes((prev) => [...prev, { ...emptyParticipanteForm, __id: Date.now() }]);
@@ -255,6 +345,13 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
   };
 
   const handleSubmit = (datosLimpios) => {
+    if (duplicateBooking && datosLimpios.estado !== "CANCELADA") {
+      setCurrentStep(0);
+      toast.error(
+        `Este turista ya tiene una reserva activa (${duplicateBooking.codigo_reserva || `#${duplicateBooking.id_reserva}`}) para este tour en la fecha ${salidaActual?.fecha || duplicateBooking.salida_fecha || ""}.`
+      );
+      return;
+    }
     if (!Number.isFinite(Number(discountPercentage)) || Number(discountPercentage) < 0 || Number(discountPercentage) > 100) {
       setDiscountError("El descuento debe estar entre 0 % y 100 %.");
       return;
@@ -344,65 +441,113 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
     onSubmit(combined);
   };
 
+  const nextStep = async (e) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    if (currentStep === 0) {
+      const valid = await form.trigger(["id_turista", "id_salida"]);
+      if (!valid) return;
+      if (duplicateBooking) {
+        toast.error(
+          `Este turista ya tiene una reserva activa (${duplicateBooking.codigo_reserva || `#${duplicateBooking.id_reserva}`}) para este tour y fecha. Selecciona otro turista u otra salida.`
+        );
+        return;
+      }
+    } else if (currentStep === 1) {
+      const valid = await form.trigger(["cantidad_adultos", "cantidad_ninos", "precio_unitario", "descuento"]);
+      if (!valid || discountError) return;
+      setParticipantesOpen(true);
+    } else if (currentStep === 2) {
+      const incompleteParticipantIndex = participantes.findIndex(
+        (participant) => !participant.nombres?.trim() || !participant.apellidos?.trim()
+      );
+      if (incompleteParticipantIndex >= 0) {
+        setParticipantesOpen(true);
+        toast.error(`Completa nombres y apellidos del participante ${incompleteParticipantIndex + 1}.`);
+        return;
+      }
+      if (hasAgeLimit) {
+        const invalidPassengerIndex = participantes.findIndex((participant) =>
+          getParticipantAgeIssue(participant, salidaActual?.edad_minima, salidaActual?.edad_maxima)
+        );
+        if (invalidPassengerIndex >= 0) {
+          setParticipantesOpen(true);
+          toast.error(
+            `El participante ${invalidPassengerIndex + 1}: ${getParticipantAgeIssue(
+              participantes[invalidPassengerIndex],
+              salidaActual?.edad_minima,
+              salidaActual?.edad_maxima
+            )}`
+          );
+          return;
+        }
+      }
+    }
+    setCurrentStep((s) => Math.min(s + 1, BOOKING_STEPS.length - 1));
+  };
+  const prevStep = () => setCurrentStep((s) => Math.max(s - 1, 0));
+  const isFirstStep = currentStep === 0;
+  const isLastStep = currentStep === BOOKING_STEPS.length - 1;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[900px] max-h-[92vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{isEdit ? "Editar Reserva" : "Crear Nueva Reserva"}</DialogTitle>
-          <DialogDescription>
-            {isEdit
-              ? "Actualiza los datos de la reserva y sus participantes"
-              : "Selecciona turista, salida y completa la información de la reserva"}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[900px] max-h-[92vh] flex flex-col p-0 gap-0 overflow-hidden">
+        <div className="px-6 py-4 border-b">
+          <DialogHeader className="text-left mb-4">
+            <DialogTitle>{isEdit ? "Editar Reserva" : "Crear Nueva Reserva"}</DialogTitle>
+            <DialogDescription>
+              {isEdit
+                ? "Actualiza los datos de la reserva paso a paso"
+                : "Completa la información de la reserva en 4 pasos"}
+            </DialogDescription>
+          </DialogHeader>
+          <FormStepIndicator steps={BOOKING_STEPS} currentStep={currentStep} onStepClick={setCurrentStep} />
+        </div>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
-            {isEdit && (
-              <div className="grid grid-cols-2 gap-3">
-                <CalcBadge
-                  label="Código de reserva (auto)"
-                  value={form.watch("codigo_reserva") || "—"}
-                />
-                <CalcBadge
-                  label="Fecha de reserva (auto)"
-                  value={form.watch("fecha_reserva") || new Date().toISOString().split("T")[0]}
-                />
-              </div>
-            )}
+          <form onSubmit={(e) => e.preventDefault()} className="flex flex-col flex-1 min-h-0 min-w-0">
+            <div key={currentStep} className="flex-1 overflow-y-auto overflow-x-hidden px-6 py-5 space-y-5 min-w-0">
+              {currentStep === 0 && (
+                <>
+                  {isEdit && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <CalcBadge
+                        label="Código de reserva (auto)"
+                        value={form.watch("codigo_reserva") || "—"}
+                      />
+                      <CalcBadge
+                        label="Fecha de reserva (auto)"
+                        value={form.watch("fecha_reserva") || new Date().toISOString().split("T")[0]}
+                      />
+                    </div>
+                  )}
 
-            <SectionTitle title="1. Turista y Salida" subtitle="Selecciona el cliente titular y la salida programada" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-2">
+                  <SectionTitle title="Paso 1 · Turista y Salida" subtitle="Selecciona el cliente titular y la salida programada" />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-2 min-w-0">
               <FormField
                 control={form.control}
                 name="id_turista"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="min-w-0">
                     <FormLabel>Turista titular</FormLabel>
                     <Select
                       onValueChange={(v) => field.onChange(Number(v))}
                       value={field.value != null && field.value !== "" ? String(field.value) : undefined}
                     >
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className="w-full min-w-0">
                           <SelectValue placeholder="Seleccione un turista" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent className="max-w-[420px]">
                         {TURISTA_OPTIONS.map((opt) => (
                           <SelectItem key={opt.value} value={String(opt.value)}>
-                            <div className="flex items-center gap-2">
-                              <User className="h-3.5 w-3.5 text-muted-foreground" />
-                              <span>{opt.label}</span>
-                              {opt.email && (
-                                <span className="text-xs text-muted-foreground">· {opt.email}</span>
-                              )}
-                            </div>
+                            {opt.label}{opt.email ? ` · ${opt.email}` : ""}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                     {turistaActual && (
-                      <div className="text-xs text-muted-foreground pt-1">
+                      <div className="text-xs text-muted-foreground pt-1 truncate">
                         {turistaActual.phone || turistaActual.email ? (
                           <>📞 {turistaActual.phone || ""} ✉️ {turistaActual.email || ""}</>
                         ) : null}
@@ -416,18 +561,18 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                 control={form.control}
                 name="id_salida"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="min-w-0">
                     <FormLabel>Salida de tour</FormLabel>
                     <Select
                       onValueChange={(v) => field.onChange(Number(v))}
                       value={field.value != null && field.value !== "" ? String(field.value) : undefined}
                     >
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className="w-full min-w-0">
                           <SelectValue placeholder="Seleccione una salida" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent className="max-w-[440px]">
                         {SALIDA_OPTIONS.map((opt) => (
                           <SelectItem key={opt.value} value={String(opt.value)}>
                             {opt.label}
@@ -463,10 +608,23 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                 )}
               />
             </div>
+                  {duplicateBooking && (
+                    <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                      <strong>Reserva duplicada detectada:</strong> este turista ya cuenta con la reserva activa{" "}
+                      <span className="font-mono font-semibold">
+                        {duplicateBooking.codigo_reserva || `#${duplicateBooking.id_reserva}`}
+                      </span>{" "}
+                      para este mismo tour en la fecha{" "}
+                      <strong>{salidaActual?.fecha || duplicateBooking.salida_fecha || "seleccionada"}</strong>.
+                    </div>
+                  )}
+                </>
+              )}
 
-            <Separator />
-            <SectionTitle title="2. Personas, precios y descuentos" />
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pl-2">
+              {currentStep === 1 && (
+                <>
+                  <SectionTitle title="Paso 2 · Personas, precios y descuentos" />
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pl-2">
               <FormField
                 control={form.control}
                 name="cantidad_adultos"
@@ -584,11 +742,15 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                 highlight
               />
             </div>
+                </>
+              )}
 
-            <SectionTitle
-              title={`3. Participantes de la reserva (${participantes.length})`}
-              subtitle={hasAgeLimit ? "Registra los datos y la fecha de nacimiento de cada pasajero para validar el rango de edad." : "Detalle de personas que asistirán al tour (opcional)."}
-            />
+              {currentStep === 2 && (
+                <>
+                  <SectionTitle
+                    title={`Paso 3 · Participantes de la reserva (${participantes.length})`}
+                    subtitle={hasAgeLimit ? "Registra los datos y la fecha de nacimiento de cada pasajero para validar el rango de edad." : "Detalle de personas que asistirán al tour."}
+                  />
             {(salidaActual?.edad_minima != null || salidaActual?.edad_maxima != null) && (
               <p className="pl-2 text-sm text-muted-foreground">
                 Este tour requiere edades entre {salidaActual.edad_minima ?? "sin mínimo"} y {salidaActual.edad_maxima ?? "sin máximo"} años. Las fichas de participantes se ajustan a la cantidad de pasajeros.
@@ -636,13 +798,21 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                       No hay participantes agregados. Click en "Agregar participante" para registrar al menos el titular.
                     </div>
                   ) : (
-                    participantes.map((p, idx) => (
+                    participantes.map((p, idx) => {
+                      const isAutoTitular = Boolean(p.es_titular && p.__autoTitular);
+                      const isLockedTitular = isAutoTitular && !editingTitularData;
+                      return (
                       <div key={p.__id ?? idx} className="border rounded-md p-3 space-y-3 bg-muted/30">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <Badge variant="secondary" className="text-xs">
                               #{idx + 1}
                             </Badge>
+                            {isAutoTitular && (
+                              <Badge variant="outline" className="text-[11px] border-emerald-500/40 bg-emerald-50 text-emerald-700">
+                                {editingTitularData ? "Corrigiendo titular" : "Autocompletado del titular"}
+                              </Badge>
+                            )}
                             {getParticipantAge(p) !== null && Number.isFinite(getParticipantAge(p)) && (
                               <Badge
                                 variant="outline"
@@ -665,33 +835,103 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                               <Switch
                                 checked={Boolean(p.es_titular)}
                                 onCheckedChange={(v) => {
+                                  if (!v && p.__autoTitular) {
+                                    setEditingTitularData(false);
+                                    setParticipantes((prev) =>
+                                      prev.map((q, i) =>
+                                        i === idx
+                                          ? { ...emptyParticipanteForm, __id: q.__id, es_titular: false }
+                                          : q
+                                      )
+                                    );
+                                    return;
+                                  }
                                   setParticipantes((prev) =>
-                                    prev.map((q, i) =>
-                                      i === idx
-                                        ? { ...q, es_titular: v }
-                                        : v
-                                        ? { ...q, es_titular: false }
-                                        : q
-                                    )
+                                    prev.map((q, i) => {
+                                      if (i === idx) {
+                                        if (v && turistaActual) {
+                                          const isBlank =
+                                            !String(q.nombres ?? "").trim() &&
+                                            !String(q.apellidos ?? "").trim() &&
+                                            !String(q.numero_documento ?? "").trim();
+                                          if (isBlank) {
+                                            setEditingTitularData(false);
+                                            return buildTitularParticipant(turistaActual, q.__id);
+                                          }
+                                        }
+                                        return { ...q, es_titular: v };
+                                      }
+                                      return v ? { ...q, es_titular: false, __autoTitular: false } : q;
+                                    })
                                   );
                                 }}
                               />
                             </div>
                           </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => eliminarParticipante(idx)}
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          <div className="flex items-center gap-1.5">
+                            {isAutoTitular && (
+                              editingTitularData ? (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 px-2.5 text-xs gap-1"
+                                    onClick={() => setEditingTitularData(false)}
+                                  >
+                                    <Check className="h-3 w-3" />
+                                    Listo
+                                  </Button>
+                                  {turistaActual && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-7 px-2 text-xs gap-1 text-muted-foreground"
+                                      onClick={() => {
+                                        setParticipantes((prev) =>
+                                          prev.map((q, i) =>
+                                            i === idx ? buildTitularParticipant(turistaActual, q.__id) : q
+                                          )
+                                        );
+                                        setEditingTitularData(false);
+                                      }}
+                                      title="Restaurar datos del turista titular"
+                                    >
+                                      <RotateCcw className="h-3 w-3" />
+                                      Restaurar
+                                    </Button>
+                                  )}
+                                </>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 px-2.5 text-xs gap-1"
+                                  onClick={() => setEditingTitularData(true)}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                  Corregir datos
+                                </Button>
+                              )
+                            )}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => eliminarParticipante(idx)}
+                              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         </div>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                           <div>
                             <FormLabel className="text-xs">Tipo Doc.</FormLabel>
                             <Select
+                              disabled={isLockedTitular && Boolean(p.tipo_documento)}
                               onValueChange={(v) => actualizarParticipante(idx, "tipo_documento", v)}
                               value={p.tipo_documento || undefined}
                             >
@@ -710,6 +950,7 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                           <div>
                             <FormLabel className="text-xs">Número Doc.</FormLabel>
                             <NumericInput
+                              disabled={isLockedTitular && Boolean(p.numero_documento)}
                               value={p.numero_documento ?? ""}
                               alphanumeric={p.tipo_documento === "PASAPORTE"}
                               onChange={(val) =>
@@ -721,6 +962,7 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                           <div>
                             <FormLabel className="text-xs">Nombres *</FormLabel>
                             <Input
+                              disabled={isLockedTitular && Boolean(p.nombres)}
                               value={p.nombres ?? ""}
                               onChange={(e) => actualizarParticipante(idx, "nombres", e.target.value)}
                               placeholder="Juan José"
@@ -729,6 +971,7 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                           <div>
                             <FormLabel className="text-xs">Apellidos *</FormLabel>
                             <Input
+                              disabled={isLockedTitular && Boolean(p.apellidos)}
                               value={p.apellidos ?? ""}
                               onChange={(e) => actualizarParticipante(idx, "apellidos", e.target.value)}
                               placeholder="Pérez"
@@ -737,6 +980,7 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                           <div>
                             <FormLabel className="text-xs">Fecha Nac. (opc)</FormLabel>
                             <Input
+                              disabled={isLockedTitular && Boolean(p.fecha_nacimiento)}
                               type="date"
                               max={new Date().toISOString().slice(0, 10)}
                               value={p.fecha_nacimiento ?? ""}
@@ -750,6 +994,7 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                           <div>
                             <FormLabel className="text-xs">Edad {hasAgeLimit ? "*" : "(opc)"}</FormLabel>
                             <Input
+                              disabled={isLockedTitular && (p.edad !== "" && p.edad != null)}
                               type="number"
                               min={0}
                               max={130}
@@ -773,6 +1018,7 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                           <div className="md:col-span-2">
                             <FormLabel className="text-xs">Nacionalidad (opc)</FormLabel>
                             <Select
+                              disabled={isLockedTitular && Boolean(p.nacionalidad)}
                               value={p.nacionalidad || "__empty__"}
                               onValueChange={(value) => actualizarParticipante(idx, "nacionalidad", value === "__empty__" ? "" : value)}
                             >
@@ -790,15 +1036,19 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                           </div>
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </CollapsibleContent>
               </Collapsible>
             </div>
+                </>
+              )}
 
-            <Separator />
-            <SectionTitle title="4. Estado y notas" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-2">
+              {currentStep === 3 && (
+                <>
+                  <SectionTitle title="Paso 4 · Estado y notas" />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-2">
               <div className="rounded-lg border p-3 flex items-center gap-3">
                 <Info className="h-4 w-4 text-muted-foreground shrink-0" />
                 <div className="text-xs text-muted-foreground space-y-0.5">
@@ -877,12 +1127,44 @@ export function BookingCreateEditDialog({ open, onOpenChange, formData, setFormD
                 )}
               />
             </div>
+                  {duplicateBooking && (
+                    <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                      <strong>Reserva duplicada detectada:</strong> este turista ya cuenta con la reserva activa{" "}
+                      <span className="font-mono font-semibold">
+                        {duplicateBooking.codigo_reserva || `#${duplicateBooking.id_reserva}`}
+                      </span>{" "}
+                      para este mismo tour en la fecha{" "}
+                      <strong>{salidaActual?.fecha || duplicateBooking.salida_fecha || "seleccionada"}</strong>.
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
 
-            <DialogFooter>
+            <DialogFooter className="px-6 py-4 border-t bg-background justify-between">
               <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
                 Cancelar
               </Button>
-              <Button type="submit">{isEdit ? "Guardar Cambios" : "Crear Reserva"}</Button>
+              <div className="flex items-center gap-2">
+                {!isFirstStep && (
+                  <Button type="button" variant="outline" onClick={prevStep}>
+                    Anterior
+                  </Button>
+                )}
+                {!isLastStep ? (
+                  <Button key="btn-next-booking" type="button" onClick={nextStep}>
+                    Siguiente
+                  </Button>
+                ) : (
+                  <Button
+                    key="btn-submit-booking"
+                    type="button"
+                    onClick={() => form.handleSubmit(handleSubmit)()}
+                  >
+                    {isEdit ? "Guardar Cambios" : "Crear Reserva"}
+                  </Button>
+                )}
+              </div>
             </DialogFooter>
           </form>
         </Form>

@@ -1,5 +1,5 @@
 ALTER TABLE artetours.tours
-  ADD COLUMN IF NOT EXISTS punto_encuentro_latitud NUMERIC(9,6),
+  ADD COLUMN IF NOT EXISTS punto_encuentro_latitud NUMERIC(7,6),
   ADD COLUMN IF NOT EXISTS punto_encuentro_longitud NUMERIC(9,6),
   ADD COLUMN IF NOT EXISTS destino_latitud NUMERIC(9,6),
   ADD COLUMN IF NOT EXISTS destino_longitud NUMERIC(9,6);

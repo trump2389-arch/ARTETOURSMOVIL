@@ -29,6 +29,7 @@ export function useToursPage() {
     });
     const dialogs = useDialogs();
     const [formData, setFormData] = useState(emptyTourForm);
+    const [categories, setCategories] = useState(mockCategoriasTour);
     const [routeSchemaAvailable, setRouteSchemaAvailable] = useState(null);
     const [filters, setFilters] = useState({
         estado: "all",
@@ -38,12 +39,13 @@ export function useToursPage() {
         if (!isApiConfigured) return;
         let active = true;
         Promise.all([tourServices.fetchTours(), tourServices.fetchCategoriasTour(), tourServices.fetchTourRouteSchema()])
-            .then(([tours, categories, routeSchema]) => {
+            .then(([tours, fetchedCategories, routeSchema]) => {
                 if (!active) return;
+                mockCategoriasTour.splice(0, mockCategoriasTour.length, ...fetchedCategories);
+                mockTours.splice(0, mockTours.length, ...tours);
+                setCategories(fetchedCategories);
                 crud.setItems(tours);
                 setRouteSchemaAvailable(Boolean(routeSchema.available));
-                mockTours.splice(0, mockTours.length, ...tours);
-                mockCategoriasTour.splice(0, mockCategoriasTour.length, ...categories);
             })
             .catch((error) => toast.error(error.message || "No se pudieron cargar los tours"));
         return () => { active = false; };
@@ -55,9 +57,11 @@ export function useToursPage() {
             t.descripcion,
             t.destino,
             t.punto_encuentro,
-            mockCategoriasTour.find(
-                (c) => c.id_categoria === t.id_categoria
-            )?.nombre ?? "",
+            t.categoria_nombre ??
+                categories.find(
+                    (c) => Number(c.id_categoria ?? c.id) === Number(t.id_categoria)
+                )?.nombre ??
+                "",
         ],
         (t, f) => {
             const matchesStatus =
@@ -115,8 +119,20 @@ export function useToursPage() {
         if (!dialogs.selectedItem) return;
         const id = dialogs.selectedItem.id_tour ?? dialogs.selectedItem.id;
         try {
-            await tourServices.deleteTour(id);
-            crud.setItems((items) => items.filter((tour) => Number(tour.id_tour) !== Number(id)));
+            const res = await tourServices.deleteTour(id);
+            if (res?.action === "deactivated") {
+                crud.setItems((items) =>
+                    items.map((tour) =>
+                        Number(tour.id_tour ?? tour.id) === Number(id)
+                            ? { ...tour, estado: "INACTIVO", status: "INACTIVO" }
+                            : tour
+                    )
+                );
+                toast.warning(res.message || "No se puede eliminar, el tour fue desactivado porque tiene registros asociados.");
+            } else {
+                crud.setItems((items) => items.filter((tour) => Number(tour.id_tour) !== Number(id)));
+                toast.success(res?.message || "Tour eliminado exitosamente");
+            }
             dialogs.closeDelete();
         } catch (error) { toast.error(error.message || "No se pudo eliminar el tour"); }
     }, [crud, dialogs]);
@@ -154,6 +170,7 @@ export function useToursPage() {
         (tour) => {
             setFormData({
                 nombre: tour.nombre ?? tour.name ?? "",
+                imagen_url: tour.imagen_url ?? "",
                 id_categoria: tour.id_categoria ?? null,
                 duracion_horas: tour.duracion_horas ?? tour.duration ?? "",
                 capacidad_maxima: tour.capacidad_maxima ?? tour.capacity ?? 12,
@@ -205,7 +222,7 @@ export function useToursPage() {
 
     const handleExportCSV = useCallback(() => {
         tourServices.exportToursCSV(search.filteredData);
-        toast.success("Datos exportados a CSV");
+        toast.success("Datos exportados a Excel");
     }, [search]);
 
     const stats = tourServices.computeTourStats(
@@ -215,6 +232,7 @@ export function useToursPage() {
 
     return {
         tours: crud.items,
+        categories,
         items: pagination.paginatedItems,
         search,
         sortable,
@@ -324,10 +342,21 @@ export function useGroupsPage() {
         if (!dialogs.selectedItem) return;
         const id = dialogs.selectedItem.id_salida ?? dialogs.selectedItem.id;
         try {
-            await tourServices.deleteSalidaTour(id);
-            crud.setItems((items) => items.filter((item) => Number(item.id_salida) !== Number(id)));
+            const res = await tourServices.deleteSalidaTour(id);
+            if (res?.action === "deactivated") {
+                crud.setItems((items) =>
+                    items.map((item) =>
+                        Number(item.id_salida ?? item.id) === Number(id)
+                            ? { ...item, estado: "CANCELADA", status: "CANCELADA" }
+                            : item
+                    )
+                );
+                toast.warning(res.message || "No se puede eliminar, la salida fue cancelada porque tiene registros asociados.");
+            } else {
+                crud.setItems((items) => items.filter((item) => Number(item.id_salida) !== Number(id)));
+                toast.success(res?.message || "Salida eliminada exitosamente");
+            }
             dialogs.closeDelete();
-            toast.success("Salida eliminada exitosamente");
         } catch (error) { toast.error(error.message || "No se pudo eliminar la salida"); }
     }, [crud, dialogs]);
 
@@ -382,7 +411,7 @@ export function useGroupsPage() {
 
     const handleExportCSV = useCallback(() => {
         tourServices.exportSalidasCSV(search.filteredData);
-        toast.success("Datos exportados a CSV");
+        toast.success("Datos exportados a Excel");
     }, [search]);
 
     const stats = tourServices.computeGroupStats(
@@ -485,23 +514,33 @@ export function useTourTypesPage() {
     const handleDelete = useCallback(async () => {
         if (!dialogs.selectedItem) return;
         const id = dialogs.selectedItem.id_categoria ?? dialogs.selectedItem.id;
-        const previousItems = crud.items;
-        dialogs.closeDelete();
-        crud.setItems((items) => {
-            const next = items
-                .filter((item) => Number(item.id_categoria ?? item.id) !== Number(id))
-                .sort((a, b) => Number(a.id_categoria ?? a.id ?? 0) - Number(b.id_categoria ?? b.id ?? 0))
-                .map((item, idx) => ({ ...item, id_categoria: idx + 1 }));
-            if (isApiConfigured) {
-                mockCategoriasTour.splice(0, mockCategoriasTour.length, ...next);
-            }
-            return next;
-        });
         try {
-            await tourServices.deleteCategoriaTour(id);
-            toast.success("Categoría eliminada exitosamente");
+            const res = await tourServices.deleteCategoriaTour(id);
+            if (res?.action === "deactivated") {
+                crud.setItems((items) => {
+                    const next = items.map((item) =>
+                        Number(item.id_categoria ?? item.id) === Number(id)
+                            ? { ...item, activo: false }
+                            : item
+                    );
+                    if (isApiConfigured) {
+                        mockCategoriasTour.splice(0, mockCategoriasTour.length, ...next);
+                    }
+                    return next;
+                });
+                toast.warning(res.message || "No se puede eliminar, la categoría fue desactivada porque tiene tours asociados.");
+            } else {
+                crud.setItems((items) => {
+                    const next = items.filter((item) => Number(item.id_categoria ?? item.id) !== Number(id));
+                    if (isApiConfigured) {
+                        mockCategoriasTour.splice(0, mockCategoriasTour.length, ...next);
+                    }
+                    return next;
+                });
+                toast.success(res?.message || "Categoría eliminada exitosamente");
+            }
+            dialogs.closeDelete();
         } catch (error) {
-            crud.setItems(previousItems);
             toast.error(error.message || "No se pudo eliminar la categoría");
         }
     }, [crud, dialogs]);
@@ -532,7 +571,7 @@ export function useTourTypesPage() {
 
     const handleExportCSV = useCallback(() => {
         tourServices.exportCategoriasCSV(search.filteredData);
-        toast.success("Datos exportados a CSV");
+        toast.success("Datos exportados a Excel");
     }, [search]);
 
     const stats = tourServices.computeTypeStats(

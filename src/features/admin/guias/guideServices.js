@@ -1,5 +1,6 @@
 import { TIPO_DOCUMENTO_OPTIONS, GENERO_OPTIONS, NIVEL_IDIOMA_OPTIONS, ESTADO_USUARIO_OPTIONS } from "@/shared/constants/dbEnums";
 import { api, isApiConfigured } from "@/shared/lib/api";
+import { exportStyledExcel } from "@/shared/lib/exportExcel";
 
 export const IDIOMA_OPTIONS = [
     { value: 1, label: "Español" },
@@ -342,15 +343,24 @@ export const guideServices = {
 
     async deleteGuia(id) {
         if (isApiConfigured) {
-            await api.delete(`/guides/${id}`);
-            return true;
+            return api.delete(`/guides/${id}`);
         }
         const idx = localMockGuias.findIndex((g) => g.id_guia === id || g.id_usuario === id);
         if (idx === -1) return false;
         localMockGuias[idx].idiomas = [];
         localMockGuias[idx].certificaciones_puente = [];
         localMockGuias.splice(idx, 1);
-        return true;
+        return { action: "deleted" };
+    },
+
+    async approveGuia(id) {
+        if (isApiConfigured) return api.post(`/guides/${id}/approve`, {});
+        return this.updateGuia(id, { estado_aprobacion: "APROBADO", activo: true, disponibilidad: true, estado: "ACTIVO" });
+    },
+
+    async rejectGuia(id, motivo = "Rechazado por administración") {
+        if (isApiConfigured) return api.post(`/guides/${id}/reject`, { motivo });
+        return this.updateGuia(id, { estado_aprobacion: "RECHAZADO", activo: false, disponibilidad: false });
     },
 
     computeStats(guides, filteredCount) {
@@ -375,9 +385,9 @@ export const guideServices = {
             "ID",
             "Nombre",
             "Apellido",
-            "Email",
+            "Correo Electrónico",
             "Teléfono",
-            "Estado Usuario",
+            "Estado",
             "Tipo Documento",
             "Número Documento",
             "Disponible",
@@ -388,40 +398,38 @@ export const guideServices = {
             "Idiomas",
             "Fecha Ingreso",
         ];
-        const csv = [
-            headers.join(","),
-            ...guides.map((g) => {
-                const idiomasStr = (g.idiomas ?? [])
-                    .map((i) => {
-                        const nombreIdioma = IDIOMA_OPTIONS.find((opt) => opt.value === i.id_idioma)?.label ?? i.id_idioma;
-                        return `${nombreIdioma} (${i.nivel ?? ""})`;
-                    })
-                    .join("; ");
-                return [
-                    g.id_guia,
-                    `"${g.firstName ?? ""}"`,
-                    `"${g.lastName ?? ""}"`,
-                    g.correo ?? "",
-                    g.telefono ?? "",
-                    g.estado ?? "",
-                    g.tipo_documento ?? "",
-                    g.numero_documento ?? "",
-                    g.disponibilidad ? "SI" : "NO",
-                    g.activo ? "SI" : "NO",
-                    `"${g.especialidad ?? ""}"`,
-                    g.toursCount ?? 0,
-                    g.rating ?? 0,
-                    `"${idiomasStr}"`,
-                    g.joinedAt ?? "",
-                ].join(",");
-            }),
-        ].join("\n");
-        const blob = new Blob([csv], { type: "text/csv" });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `guias-${new Date().toISOString().split("T")[0]}.csv`;
-        a.click();
+        const rows = guides.map((g) => {
+            const idiomasStr = (g.idiomas ?? [])
+                .map((i) => {
+                    const nombreIdioma = IDIOMA_OPTIONS.find((opt) => opt.value === i.id_idioma)?.label ?? i.id_idioma;
+                    return `${nombreIdioma} (${i.nivel ?? ""})`;
+                })
+                .join(", ");
+            return [
+                Number(g.id_guia ?? 0),
+                g.firstName ?? "",
+                g.lastName ?? "",
+                g.correo ?? "",
+                g.telefono ?? "",
+                g.estado ?? "",
+                g.tipo_documento ?? "",
+                g.numero_documento ?? "",
+                g.disponibilidad ? "Sí" : "No",
+                g.activo ? "Sí" : "No",
+                g.especialidad ?? "",
+                Number(g.toursCount ?? 0),
+                Number(g.rating ?? 0),
+                idiomasStr,
+                g.joinedAt ?? "",
+            ];
+        });
+        exportStyledExcel({
+            filename: "guias",
+            sheetName: "Guías",
+            title: "Listado de Guías Turísticos",
+            headers,
+            rows,
+        });
     },
 };
 

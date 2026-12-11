@@ -110,27 +110,45 @@ export function useGuidesPage() {
         if (!dialogs.selectedItem) return;
         const id = dialogs.selectedItem.id_guia ?? dialogs.selectedItem.id_usuario;
         try {
-            await guideServices.deleteGuia(id);
-            crud.setItems((items) => items.filter((guide) => guide.id_guia !== id));
-            toast.success("Guía eliminado exitosamente");
+            const res = await guideServices.deleteGuia(id);
+            if (res?.action === "deactivated") {
+                crud.setItems((items) =>
+                    items.map((guide) =>
+                        Number(guide.id_guia ?? guide.id_usuario) === Number(id)
+                            ? { ...guide, activo: false, disponibilidad: false, estado: "INACTIVO" }
+                            : guide
+                    )
+                );
+                toast.warning(res.message || "No se puede eliminar, fue desactivado porque tiene registros asociados.");
+            } else {
+                crud.setItems((items) => items.filter((guide) => guide.id_guia !== id));
+                toast.success(res?.message || "Guía eliminado exitosamente");
+            }
             dialogs.closeDelete();
         } catch (error) {
             toast.error(error.message || "No se pudo eliminar el guía");
         }
     }, [crud, dialogs]);
 
-    const handleToggleActivo = useCallback(async (guide) => {
+    const handleToggleActivo = useCallback(async (guide, explicitEstado = null) => {
         const id = guide.id_guia ?? guide.id_usuario;
-        const nextActivo = !guide.activo;
-        const nextEstado = nextActivo ? "ACTIVO" : "INACTIVO";
+        const currentEstado = guide.estado ?? "ACTIVO";
+        const nextEstado = explicitEstado || (currentEstado === "BLOQUEADO" || !guide.activo ? "ACTIVO" : "INACTIVO");
+        const nextActivo = nextEstado === "ACTIVO";
         try {
             const updated = await guideServices.updateGuia(id, {
                 activo: nextActivo,
                 estado: nextEstado,
-                disponibilidad: nextActivo ? guide.disponibilidad : false,
+                disponibilidad: nextActivo ? (currentEstado === "BLOQUEADO" ? true : guide.disponibilidad) : false,
             });
-            crud.setItems((items) => items.map((item) => item.id_guia === id ? updated : item));
-            toast.success(`Guía ${guide.activo ? "desactivado" : "activado"} exitosamente`);
+            crud.setItems((items) => items.map((item) => Number(item.id_guia) === Number(id) ? updated : item));
+            if (currentEstado === "BLOQUEADO" && nextEstado === "ACTIVO") {
+                toast.success("Guía desbloqueado y activado exitosamente");
+            } else if (nextEstado === "BLOQUEADO") {
+                toast.warning("Guía bloqueado exitosamente");
+            } else {
+                toast.success(`Guía ${nextActivo ? "activado" : "desactivado"} exitosamente`);
+            }
         } catch (error) { toast.error(error.message || "No se pudo actualizar el guía"); }
     }, [crud]);
 
@@ -141,6 +159,40 @@ export function useGuidesPage() {
             crud.setItems((items) => items.map((item) => item.id_guia === id ? updated : item));
             toast.success(`Disponibilidad ${guide.disponibilidad ? "desactivada" : "activada"} exitosamente`);
         } catch (error) { toast.error(error.message || "No se pudo actualizar la disponibilidad"); }
+    }, [crud]);
+
+    const handleApproveGuide = useCallback(async (guide) => {
+        const id = guide.id_guia ?? guide.id_usuario;
+        try {
+            await guideServices.approveGuia(id);
+            crud.setItems((items) =>
+                items.map((item) =>
+                    (item.id_guia ?? item.id_usuario) === id
+                        ? { ...item, estado_aprobacion: "APROBADO", activo: true, disponibilidad: true, estado: "ACTIVO" }
+                        : item
+                )
+            );
+            toast.success(`Guía ${guide.firstName || ""} aprobado y habilitado para operar.`);
+        } catch (error) {
+            toast.error(error.message || "No se pudo aprobar el guía");
+        }
+    }, [crud]);
+
+    const handleRejectGuide = useCallback(async (guide) => {
+        const id = guide.id_guia ?? guide.id_usuario;
+        try {
+            await guideServices.rejectGuia(id);
+            crud.setItems((items) =>
+                items.map((item) =>
+                    (item.id_guia ?? item.id_usuario) === id
+                        ? { ...item, estado_aprobacion: "RECHAZADO", activo: false, disponibilidad: false }
+                        : item
+                )
+            );
+            toast.info(`Solicitud del guía marcada como rechazada.`);
+        } catch (error) {
+            toast.error(error.message || "No se pudo rechazar la solicitud del guía");
+        }
     }, [crud]);
 
     const openCreate = useCallback(() => {
@@ -199,7 +251,7 @@ export function useGuidesPage() {
 
     const handleExportCSV = useCallback(() => {
         guideServices.exportCSV(search.filteredData);
-        toast.success("Datos exportados a CSV");
+        toast.success("Guías exportados a Excel");
     }, [search]);
 
     const stats = guideServices.computeStats(
@@ -213,6 +265,8 @@ export function useGuidesPage() {
         handleDelete,
         handleToggleActivo,
         handleToggleDisponibilidad,
+        handleApproveGuide,
+        handleRejectGuide,
         openCreate,
         openEdit,
         clearFilters,

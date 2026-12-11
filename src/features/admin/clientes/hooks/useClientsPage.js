@@ -65,6 +65,9 @@ function flattenCliente(cliente) {
     registrationDate: fechaRegistro,
     ultima_reserva: ultimaReserva,
     lastBooking: ultimaReserva,
+    puede_eliminar: cliente.puede_eliminar !== undefined
+      ? Boolean(cliente.puede_eliminar)
+      : Number(cliente.cantidad_reservas ?? cliente.bookings ?? 0) === 0,
   };
 }
 
@@ -196,9 +199,20 @@ export function useClientsPage() {
     if (!dialogs.selectedItem) return;
     const id = dialogs.selectedItem.id_turista ?? dialogs.selectedItem.id;
     try {
-      await clientServices.deleteCliente(id);
-      crud.setItems((items) => items.filter((client) => Number(client.id_turista) !== Number(id)));
-      toast.success("Cliente eliminado exitosamente");
+      const res = await clientServices.deleteCliente(id);
+      if (res?.action === "deactivated") {
+        crud.setItems((items) =>
+          items.map((client) =>
+            Number(client.id_turista ?? client.id) === Number(id)
+              ? { ...client, estado: "INACTIVO", status: "INACTIVO" }
+              : client
+          )
+        );
+        toast.warning(res.message || "No se puede eliminar, fue desactivado porque tiene registros asociados.");
+      } else {
+        crud.setItems((items) => items.filter((client) => Number(client.id_turista) !== Number(id)));
+        toast.success(res?.message || "Cliente eliminado exitosamente");
+      }
       dialogs.closeDelete();
     } catch (error) {
       toast.error(error.message || "No se pudo eliminar el cliente");
@@ -206,20 +220,23 @@ export function useClientsPage() {
   }, [crud, dialogs]);
 
   const handleToggleStatus = useCallback(
-    async (cliente) => {
+    async (cliente, explicitEstado = null) => {
       const current = cliente.estado ?? cliente.status ?? "ACTIVO";
-      let nuevoEstado;
-      if (current === "ACTIVO") nuevoEstado = "INACTIVO";
-      else if (current === "INACTIVO") nuevoEstado = "BLOQUEADO";
-      else nuevoEstado = "ACTIVO";
+      const nuevoEstado = explicitEstado || (current === "ACTIVO" ? "INACTIVO" : "ACTIVO");
       const id = cliente.id_turista ?? cliente.id;
       try {
         const updated = await clientServices.updateCliente(id, {
           usuario: { nombre: cliente.firstName, apellido: cliente.lastName, correo: cliente.correo, telefono: cliente.telefono, estado: nuevoEstado },
           turista: {},
         });
-        crud.setItems((items) => items.map((item) => item.id_turista === Number(id) ? flattenCliente(updated) : item));
-        toast.success(`Cliente marcado como ${nuevoEstado}`);
+        crud.setItems((items) => items.map((item) => Number(item.id_turista) === Number(id) ? flattenCliente(updated) : item));
+        if (current === "BLOQUEADO" && nuevoEstado === "ACTIVO") {
+          toast.success("Cliente desbloqueado y activado exitosamente");
+        } else if (nuevoEstado === "BLOQUEADO") {
+          toast.warning("Cliente bloqueado exitosamente");
+        } else {
+          toast.success(`Cliente marcado como ${nuevoEstado}`);
+        }
       } catch (error) { toast.error(error.message || "No se pudo cambiar el estado"); }
     },
     [crud]
@@ -247,7 +264,7 @@ export function useClientsPage() {
 
   const handleExportCSV = useCallback(() => {
     clientServices.exportCSV(search.filteredData);
-    toast.success("Datos exportados a CSV");
+    toast.success("Clientes exportados a Excel");
   }, [search]);
 
   const stats = clientServices.computeStats(crud.items, search.filteredData.length);

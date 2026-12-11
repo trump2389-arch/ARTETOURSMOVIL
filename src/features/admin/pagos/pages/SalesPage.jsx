@@ -98,12 +98,15 @@ export function SalesPage() {
                             onSort={state.sortable.handleSort}
                             getSortIcon={state.sortable.getSortIcon}
                             totalItems={state.pagination.totalItems}
+                            startIndex={state.pagination.startIndex}
                         />
                         <TablePagination
                             currentPage={state.pagination.currentPage}
                             totalPages={state.pagination.totalPages}
                             totalItems={state.pagination.totalItems}
+                            itemsPerPage={state.pagination.itemsPerPage}
                             onPageChange={state.pagination.goToPage}
+                            onItemsPerPageChange={state.pagination.setItemsPerPage}
                             itemsLabel="ventas"
                         />
                     </CardContent>

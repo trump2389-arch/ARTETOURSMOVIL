@@ -246,7 +246,7 @@ export function emptyTourRoutePricing() {
     };
 }
 
-export function TourRoutePricingSection({ form, value = {}, onChange, active, schemaAvailable, tourId }) {
+export function TourRoutePricingSection({ form, value = {}, onChange, active, schemaAvailable, tourId, stepSection = "all" }) {
     const routeState = { ...emptyTourRoutePricing(), ...value };
     const routeStateRef = useRef(routeState);
     const onChangeRef = useRef(onChange);
@@ -414,17 +414,15 @@ export function TourRoutePricingSection({ form, value = {}, onChange, active, sc
     }, [form, finalPrice]);
 
     return (
-        <Accordion type="multiple" defaultValue={["route", "costs"]} className="col-span-2 space-y-4">
-            <AccordionItem value="route" className="rounded-xl border bg-card px-5 shadow-sm">
-                <AccordionTrigger className="text-base font-semibold hover:no-underline py-4">
-                    <div className="text-left">
-                        <div className="text-base font-semibold text-foreground">2. Ruta y Paradas del Recorrido</div>
-                        <p className="text-xs font-normal text-muted-foreground mt-0.5">
+        <div className="col-span-2 space-y-5">
+            {(stepSection === "all" || stepSection === "route") && (
+                <div className="space-y-5">
+                    <div>
+                        <h3 className="font-semibold text-base text-foreground">Paso 2 · Ruta y paradas del recorrido</h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
                             Define el punto de encuentro, el destino y los lugares intermedios que visitará el grupo
                         </p>
                     </div>
-                </AccordionTrigger>
-                <AccordionContent className="space-y-5 pt-2 pb-5">
                     {schemaAvailable === false && <p role="alert" className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">El esquema actual no tiene las migraciones 0006 y 0007. Aplícalas para guardar recorrido, regreso, mínimo y costos; los tours existentes siguen disponibles.</p>}
                     <div className="grid gap-4 md:grid-cols-2">
                         <div className="space-y-2 rounded-lg border bg-muted/15 p-3.5">
@@ -623,19 +621,17 @@ export function TourRoutePricingSection({ form, value = {}, onChange, active, sc
                         <div><span className="text-xs text-muted-foreground block">Tiempo en Traslados</span><strong>{travelMinutes > 0 ? `${Math.round(travelMinutes)} min` : "Según duración"}</strong></div>
                         <div><span className="text-xs text-muted-foreground block">Tiempo en Paradas</span><strong>{dwellMinutes} min</strong></div>
                     </div>
-                </AccordionContent>
-            </AccordionItem>
+                </div>
+            )}
 
-            <AccordionItem value="costs" className="rounded-xl border bg-card px-5 shadow-sm">
-                <AccordionTrigger className="text-base font-semibold hover:no-underline py-4">
-                    <div className="text-left">
-                        <div className="text-base font-semibold text-foreground">3. Tarifas, Costos Adicionales y Precio en Pesos (COP)</div>
-                        <p className="text-xs font-normal text-muted-foreground mt-0.5">
+            {(stepSection === "all" || stepSection === "costs") && (
+                <div className="space-y-5">
+                    <div>
+                        <h3 className="font-semibold text-base text-foreground">Paso 3 · Tarifas, costos adicionales y precio en pesos (COP)</h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
                             Cálculo automático de ingeniería en pesos colombianos con opción de sumar valores adicionales
                         </p>
                     </div>
-                </AccordionTrigger>
-                <AccordionContent className="space-y-5 pt-2 pb-5">
                     {schemaAvailable === false && <p role="alert" className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">Los costos y precios calculados requieren las migraciones 0006 y 0007 antes de guardarse en PostgreSQL.</p>}
                     <div className="grid gap-4 md:grid-cols-3">
                         <div className="space-y-2"><Label>Mínimo de participantes *</Label><Input type="number" min="1" max={capacity || undefined} value={routeState.minimo_participantes} onChange={(event) => updateRouteState({ minimo_participantes: Number(event.target.value) || 0 })} /><p className="text-xs text-muted-foreground">Mínimo operativo; no es la capacidad ni la previsión de ventas.</p></div>
@@ -690,8 +686,8 @@ export function TourRoutePricingSection({ form, value = {}, onChange, active, sc
                         <div><p className="text-xs text-muted-foreground">Ganancia neta del grupo</p><p className="font-semibold text-emerald-700">{formatCurrency(totalProfit)}</p><p className="text-xs text-muted-foreground">Ingreso grupo: {formatCurrency(finalPrice * plannedParticipants)}</p></div>
                     </div>
                     <p className="text-xs text-muted-foreground">OSM © OpenStreetMap contributors · Rutas de OSRM comunitario. Las estimaciones dependen del proveedor y del perfil disponible.</p>
-                </AccordionContent>
-            </AccordionItem>
-        </Accordion>
+                </div>
+            )}
+        </div>
     );
 }

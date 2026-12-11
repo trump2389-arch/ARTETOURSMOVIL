@@ -66,3 +66,10 @@ export const changePasswordSchema = passwordMatchRefine(
     confirmPassword: confirmPasswordSchema,
   })
 );
+
+export const resetPasswordSchema = passwordMatchRefine(
+  z.object({
+    newPassword: strongPasswordSchema,
+    confirmPassword: confirmPasswordSchema,
+  })
+);

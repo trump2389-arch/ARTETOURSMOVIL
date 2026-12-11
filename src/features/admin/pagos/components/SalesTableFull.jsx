@@ -1,5 +1,6 @@
-import { Eye, Pencil, Power, Trash2 } from "lucide-react";
+import { Eye, Pencil, Power, Printer } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { openPrintablePaymentReceipt } from "@/shared/lib/paymentReceiptPdf";
 import {
     Table,
     TableBody,
@@ -22,6 +23,7 @@ export function SalesTableFull({
     onSort,
     getSortIcon,
     totalItems,
+    startIndex = 0,
 }) {
     const SortableHeader = ({ field, children }) => (
         <TableHead onClick={() => onSort(field)} className="cursor-pointer select-none">
@@ -36,6 +38,7 @@ export function SalesTableFull({
         <Table>
             <TableHeader>
                 <TableRow>
+                    <TableHead>#</TableHead>
                     <SortableHeader field="invoice">Factura</SortableHeader>
                     <TableHead>Cliente</TableHead>
                     <TableHead>Tour</TableHead>
@@ -49,10 +52,11 @@ export function SalesTableFull({
             </TableHeader>
             <TableBody>
                 {items.length === 0 ? (
-                    <EmptyState message="No se encontraron ventas" colSpan={9} />
+                    <EmptyState message="No se encontraron ventas" colSpan={10} />
                 ) : (
-                    items.map((s) => (
+                    items.map((s, index) => (
                         <TableRow key={s.id}>
+                            <TableCell className="font-mono text-xs text-muted-foreground">#{startIndex + index + 1}</TableCell>
                             <TableCell className="font-mono text-primary">{s.invoice}</TableCell>
                             <TableCell>{s.client}</TableCell>
                             <TableCell>{s.tour}</TableCell>
@@ -93,8 +97,29 @@ export function SalesTableFull({
                                     >
                                         <Power className="h-4 w-4" />
                                     </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => onDelete(s)} style={{ color: "#c62828" }} title="Eliminar">
-                                        <Trash2 className="h-4 w-4"/>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() =>
+                                            openPrintablePaymentReceipt({
+                                                receiptNumber: s.invoice || `VENTA-${s.id}`,
+                                                bookingCode: s.codigo_reserva || s.invoice,
+                                                clientName: s.client,
+                                                tourName: s.tour,
+                                                paymentDate: s.date,
+                                                methodName: "Resumen de venta",
+                                                statusLabel: s.status === "paid" ? "PAGADA" : s.status === "cancelled" ? "CANCELADA" : "PENDIENTE",
+                                                amount: Number(s.paidAmount ?? s.total ?? 0),
+                                                saleTotal: Number(s.total ?? 0),
+                                                paidTotal: Number(s.paidAmount ?? 0),
+                                                pendingBalance: Number(s.pendingAmount ?? 0),
+                                                notes: s.observaciones || "",
+                                            })
+                                        }
+                                        style={{ color: "#2e7d32" }}
+                                        title="Imprimir / Descargar recibo PDF"
+                                    >
+                                        <Printer className="h-4 w-4" />
                                     </Button>
                                 </div>
                             </TableCell>
