@@ -40,4 +40,4 @@ app.get('/health/database', async (_req, res) => {
 });
 app.use(buildRoutes({ auth, ...repositories, locations: new OpenStreetMapGeocoder(), routing: new OpenStreetMapRouter() }));
 app.use(errorHandler);
-app.listen(env.PORT, () => console.log(`Arte Tours API listening on port ${env.PORT}`));
+app.listen(env.PORT, '0.0.0.0', () => console.log(`Arte Tours API listening on port ${env.PORT}`));

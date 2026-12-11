@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite"
+    "dev": "vite",
+    "mobile:sync": "vite build && npx cap sync android",
+    "mobile:open": "npx cap open android"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

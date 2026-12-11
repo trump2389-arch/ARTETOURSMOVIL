@@ -24,3 +24,7 @@ Thumbs.db
 coverage
 *.tsbuildinfo
 .neon
+android/local.properties
+android/.gradle
+android/app/build
+android/build
